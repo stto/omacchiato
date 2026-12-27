@@ -712,9 +712,13 @@ treats each rebuild as a new app and you re-grant after every install.
   remapping one. `omacchiato-gesture`'s event tap is gesture-only and
   listen-only (`1 << NSEventTypeGesture`,
   `kCGEventTapOptionListenOnly`), so it cannot see or alter a
-  keystroke. Debug logs (`/tmp/omacchiato-*.log`) carry window titles,
-  app names and workspace numbers, never input. The menu bar apps pill
-  posts mouse clicks and reads no keys.
+  keystroke. The menu bar apps pill posts mouse clicks and reads no keys.
+- **Debug logs stay on your Mac, in `~/Library/Logs/omacchiato/`.** The
+  folder is closed to other accounts. The logs carry window titles, app
+  names, workspace numbers, and Wi-Fi network and phone names. The
+  overview also logs the key code of each key you type into it, so its
+  log can show what you searched for. Read a log before you attach it to
+  a bug report.
 
 ## App choices and shell
 
@@ -871,7 +875,7 @@ The bar starts near 25MB and settles near 40MB once its popups have
 opened. The Settings window adds about 80MB while it is open, and the
 bar gives it back when the window closes. To watch it, set
 `debug = on` in `bar-pills.conf` (or use the Debug page in Settings):
-the bar then writes its footprint to `/tmp/omacchiato-bar.log` once a
+the bar then writes its footprint to `~/Library/Logs/omacchiato/bar.log` once a
 minute.
 
 ## Back to a normal Mac

@@ -56,6 +56,8 @@ rm -f /tmp/omacchiato-*.log /tmp/omacchiato-*.err "/tmp/omacchiato-overview-$(id
   /tmp/omacchiato-bar-ws /tmp/omacchiato-bar-moved /tmp/omacchiato-bar-cheatsheet /tmp/omacchiato-bar-popup \
   "${TMPDIR:-/tmp}/omacchiato-monitor-count"
 rm -rf "/tmp/omacchiato-spawn-$(id -u).lock.d"
+if have "log-dir"; then rm -rf "$HOME/Library/Logs/omacchiato"; fi
+rm -f "/tmp/omacchiato-gesture-$(id -un).lock"
 rm -f "$HOME/.config/omacchiato/ffm-ignore" \
   "$HOME/.config/omacchiato/borders.conf" \
   "$HOME/.config/omacchiato/apps.conf" \

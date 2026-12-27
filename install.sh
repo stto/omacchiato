@@ -334,6 +334,9 @@ elif [ ! -x "$HOME/.local/bin/omacchiato-overview" ] || [ "$REPO_DIR/helper/over
   log "Building omacchiato-overview"
   "$REPO_DIR/bin/omacchiato-build" overview "$HOME/.local/bin/omacchiato-overview"
 fi
+# A daemon from the old binary stays up across an install, with the old
+# paths. The next swipe or Super+O starts the new one.
+pkill -f 'omacchiato-overview --daemon' 2>/dev/null || true
 
 
 # the status bar itself: one process for the surfaces, reading its own
@@ -401,13 +404,24 @@ printf 'TERMINAL=%s\nBROWSER=%s\nMUSIC=%s\nMESSENGER=%s\n' \
   "$TERMINAL" "$BROWSER" "$MUSIC" "$MESSENGER" > "$HOME/.config/omacchiato/apps.conf"
 
 # after apps.conf, so the injected rules launch the user's chosen apps.
-# A kept karabiner.json is the user's, rules too, so it stays as it is.
+# A kept karabiner.json is the user's, rules too, so it stays as it is,
+# except for a path that moved.
 if [ "$KARABINER_COPIED" = 1 ]; then
   "$REPO_DIR/bin/omacchiato-karabiner-omniwm" install \
     || log "WARNING: the OmniWM Karabiner rules did not install. Re-run install.sh."
   # the snapshot holds the rules too
   cp "$HOME/.config/karabiner/karabiner.json" "$STATE_DIR/karabiner.json.installed"
+else
+  "$REPO_DIR/bin/omacchiato-karabiner-omniwm" move-paths \
+    || log "WARNING: Super+K still writes to /tmp in karabiner.json. Re-run install.sh."
 fi
+
+# launchd opens the agents' log files, so their folder must exist first
+LOG_DIR="$HOME/Library/Logs/omacchiato"
+mkdir -p "$LOG_DIR" && chmod 700 "$LOG_DIR" "$STATE_DIR"
+touch "$LOG_DIR/bar.err" "$LOG_DIR/gesture.log"
+chmod 600 "$LOG_DIR/bar.err" "$LOG_DIR/gesture.log"
+mark "log-dir"
 
 cat > "$HOME/Library/LaunchAgents/com.omacchiato.bar.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -423,7 +437,7 @@ cat > "$HOME/Library/LaunchAgents/com.omacchiato.bar.plist" <<PLIST
        is responsible for itself and may prompt, and this marker is how it
        knows the difference. -->
   <key>EnvironmentVariables</key><dict><key>OMACCHIATO_MANAGED</key><string>1</string></dict>
-  <key>StandardErrorPath</key><string>/tmp/omacchiato-bar.err</string>
+  <key>StandardErrorPath</key><string>$LOG_DIR/bar.err</string>
 </dict>
 </plist>
 PLIST
@@ -657,8 +671,8 @@ cat > "$HOME/Library/LaunchAgents/com.omacchiato.gesture.plist" <<PLIST
   <key>KeepAlive</key><true/>
   <key>LimitLoadToSessionType</key><string>Aqua</string>
   <key>ProcessType</key><string>Interactive</string>
-  <key>StandardOutPath</key><string>/tmp/omacchiato-gesture.log</string>
-  <key>StandardErrorPath</key><string>/tmp/omacchiato-gesture.log</string>
+  <key>StandardOutPath</key><string>$LOG_DIR/gesture.log</string>
+  <key>StandardErrorPath</key><string>$LOG_DIR/gesture.log</string>
 </dict></plist>
 PLIST
 launchctl unload "$HOME/Library/LaunchAgents/com.omacchiato.gesture.plist" 2>/dev/null || true

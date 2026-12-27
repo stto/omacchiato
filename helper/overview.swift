@@ -78,7 +78,7 @@ let stateDir = NSString(string: "~/.local/state/omacchiato").expandingTildeInPat
 let pidPath = "\(stateDir)/overview.pid"
 // raised while the overlay is on screen: omacchiato-gesture then ignores
 // horizontal swipes, whose lift-off would switch workspaces under it
-let activeFlag = "/tmp/omacchiato-overlay-active-\(getuid())"
+let activeFlag = "\(stateDir)/overlay-active"
 let isDaemon = CommandLine.arguments.contains("--daemon")
 let showOnLaunch = CommandLine.arguments.contains("--show")
 
@@ -87,7 +87,9 @@ let showOnLaunch = CommandLine.arguments.contains("--show")
 let isClose = CommandLine.arguments.contains("close")
 
 if !isDaemon {
-    if let old = try? String(contentsOfFile: pidPath, encoding: .utf8),
+    var info = stat()
+    if lstat(pidPath, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+        let old = try? String(contentsOfFile: pidPath, encoding: .utf8),
         let pid = pid_t(old.trimmingCharacters(in: .whitespacesAndNewlines)),
         kill(pid, 0) == 0 {
         kill(pid, isClose ? SIGUSR2 : SIGUSR1) // close / toggle
@@ -124,6 +126,7 @@ if let out = try? { () -> String in
     }
 }
 try? FileManager.default.createDirectory(atPath: stateDir, withIntermediateDirectories: true)
+chmod(stateDir, 0o700) // closed to other accounts
 try? "\(getpid())".write(toFile: pidPath, atomically: true, encoding: .utf8)
 // a previous instance that died visible leaves the flag up — this
 // daemon owns the flag, and at startup the overlay is definitely not on
@@ -141,16 +144,29 @@ signal(SIGTERM) { _ in
 signal(SIGUSR1, SIG_IGN) // delivered via DispatchSource below
 signal(SIGUSR2, SIG_IGN)
 
-let logURL = URL(fileURLWithPath: "/tmp/omacchiato-overview.log")
+// Keep in step with helper/bar/PrivateFiles.swift.
+let logDir = NSString(string: "~/Library/Logs/omacchiato").expandingTildeInPath
+try? FileManager.default.createDirectory(atPath: logDir, withIntermediateDirectories: true)
+chmod(logDir, 0o700)
 func tlog(_ m: String) {
-    let line = "\(Date()) \(m)\n"
-    if let h = try? FileHandle(forWritingTo: logURL) {
-        h.seekToEndOfFile()
-        h.write(line.data(using: .utf8)!)
-        try? h.close()
-    } else {
-        try? line.data(using: .utf8)!.write(to: logURL)
+    let fd = open("\(logDir)/overview.log", O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600)
+    guard fd >= 0 else { return }
+    // window titles come from other apps: none may start a line of its own
+    var line = "\(Date()) "
+    for scalar in m.unicodeScalars {
+        switch scalar.properties.generalCategory {
+        case .control, .lineSeparator, .paragraphSeparator:
+            switch scalar {
+            case "\n": line += "\\n"
+            case "\r": line += "\\r"
+            case "\t": line += "\\t"
+            default: line += "\\u{\(String(scalar.value, radix: 16))}"
+            }
+        default: line.unicodeScalars.append(scalar)
+        }
     }
+    let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    try? file.write(contentsOf: Data("\(line)\n".utf8))
 }
 
 // --- omniwm --------------------------------------------------------------
@@ -642,7 +658,7 @@ func reorderWorkspaces(from slots: [String], to order: [String]) {
         }
         // a rotation between hidden workspaces moves nothing on screen,
         // so the bar's workspace icons have no event to learn from
-        FileManager.default.createFile(atPath: "/tmp/omacchiato-bar-moved", contents: nil)
+        FileManager.default.createFile(atPath: "\(stateDir)/bar-moved", contents: nil)
         DispatchQueue.main.async {
             if overlayVisible { // take key back the way showOverlay takes it
                 win.makeKeyAndOrderFront(nil)
@@ -855,7 +871,7 @@ final class ContentView: NSView {
     }
     override func keyDown(with event: NSEvent) {
         // the KEYCODE is what debugging needs; the character it produced
-        // is input, and /tmp/omacchiato-*.log is world-readable
+        // is input, and logs end up in bug reports
         tlog("keyDown code=\(event.keyCode) shown=\(shownIds)")
         switch event.keyCode {
         case 53: // esc — clear an active search first, close on the second

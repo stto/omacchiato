@@ -373,33 +373,35 @@ func watch(_ path: String, create: Bool, handler: @escaping () -> Void) {
 // publisher exists for this, so the commands that move windows announce
 // it themselves (omacchiato-ws, and the overview's drag-reorder).
 // Super+K writes this file. The bar has no key tap, and should not grow one.
-let cheatPath = "/tmp/omacchiato-bar-cheatsheet"
+makePrivateDirectory(logDir)
+makePrivateDirectory(controlDir)
+let cheatPath = controlDir + "/bar-cheatsheet"
 watch(cheatPath, create: true) { toggleCheatsheet() }
 
 // omacchiato-popup writes "<item> [display name]" here; an empty line closes the popup
-let popupPath = "/tmp/omacchiato-bar-popup"
+let popupPath = controlDir + "/bar-popup"
 var popupPoke: DispatchWorkItem?
 watch(popupPath, create: true) {
     // a shell redirect empties the file before it writes, and each step can
     // wake the watcher; read once, after the write has landed
     popupPoke?.cancel()
     let poke = DispatchWorkItem {
-        let line = ((try? String(contentsOfFile: popupPath, encoding: .utf8)) ?? "")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let text = readControlFile(popupPath) else { return }
+        let line = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let words = line.split(separator: " ", maxSplits: 1).map(String.init)
         guard let item = words.first else { closePopup(); return }
         let pointer = NSEvent.mouseLocation
         let surface = words.count > 1
             ? surfaces.first { $0.screen.localizedName == words[1] }
             : surfaces.first { NSMouseInRect(pointer, $0.screen.frame, false) }
-        tlog("popup command \(line): \(surface == nil ? "no such display" : "opening")")
+        tlog("popup command \(line.prefix(200)): \(surface == nil ? "no such display" : "opening")")
         surface?.view.showItemPopup(item)
     }
     popupPoke = poke
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05, execute: poke)
 }
 
-let movedPath = "/tmp/omacchiato-bar-moved"
+let movedPath = controlDir + "/bar-moved"
 watch(movedPath, create: true) {
     tlog("moved poke")
     kickRebuild()

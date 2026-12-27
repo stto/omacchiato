@@ -20,7 +20,9 @@ shift
 
 # macOS ships no flock; mkdir is the portable atomic lock. A holder that
 # died is stolen after ~5s so the terminal key can never go dead.
-LOCK="/tmp/omacchiato-spawn-$(id -u).lock.d"
+STATE_DIR="$HOME/.local/state/omacchiato"
+mkdir -p "$STATE_DIR" && chmod 700 "$STATE_DIR"
+LOCK="$STATE_DIR/spawn.lock.d"
 for i in $(seq 120); do
   mkdir "$LOCK" 2>/dev/null && break
   [ "$i" -ge 100 ] && { rm -rf "$LOCK"; }

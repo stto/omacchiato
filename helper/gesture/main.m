@@ -9,6 +9,8 @@
 // held IPC connection; any other direction runs a command.
 //
 #include "Carbon/Carbon.h"
+#include <limits.h>
+#include <sys/stat.h>
 #include "Cocoa/Cocoa.h"
 #include "config.h"
 #include "omniwm.h"
@@ -195,13 +197,29 @@ static void reset_gesture_state(gesture_ctx* ctx)
 	ctx->last_fire_dir = 0;
 }
 
+// The folder that the bar and the overview keep their control files in.
+// Keep in step with helper/bar/PrivateFiles.swift.
+static void control_path(char* out, size_t size, const char* name)
+{
+	const char* home = getenv("HOME");
+	if (!home)
+		printf("Error: HOME variable not set.\n"), exit(1);
+	snprintf(out, size, "%s/.local/state/omacchiato/%s", home, name);
+}
+
 static bool overlay_active(void)
 {
-	char path[128];
-	snprintf(path, sizeof path, "/tmp/omacchiato-overlay-active-%d", getuid());
-	FILE* f = fopen(path, "r");
-	if (!f)
+	char path[PATH_MAX];
+	control_path(path, sizeof path, "overlay-active");
+	int fd = open(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
+	if (fd < 0)
 		return false;
+	struct stat info;
+	FILE* f = fstat(fd, &info) == 0 && S_ISREG(info.st_mode) && info.st_uid == getuid() ? fdopen(fd, "r") : NULL;
+	if (!f) {
+		close(fd);
+		return false;
+	}
 	int pid = 0;
 	int got = fscanf(f, "%d", &pid);
 	fclose(f);
@@ -592,14 +610,19 @@ static int mt_contact_callback(int device, MTFinger* data, int nFingers,
 
 static void acquire_lockfile(void)
 {
-	char* user = getenv("USER");
-	if (!user)
-		printf("Error: User variable not set.\n"), exit(1);
+	char buffer[PATH_MAX];
+	control_path(buffer, sizeof buffer, "gesture.lock");
+	// this daemon can start before anything else made the folder
+	for (char* slash = strchr(buffer + 1, '/'); slash; slash = strchr(slash + 1, '/')) {
+		*slash = '\0';
+		mkdir(buffer, 0700);
+		*slash = '/';
+	}
+	*strrchr(buffer, '/') = '\0';
+	chmod(buffer, 0700);
+	control_path(buffer, sizeof buffer, "gesture.lock");
 
-	char buffer[256];
-	snprintf(buffer, 256, "/tmp/omacchiato-gesture-%s.lock", user);
-
-	int handle = open(buffer, O_CREAT | O_WRONLY, 0600);
+	int handle = open(buffer, O_CREAT | O_WRONLY | O_NOFOLLOW, 0600);
 	if (handle == -1) {
 		printf("Error: Could not create lock-file.\n");
 		exit(1);

@@ -3,7 +3,7 @@
 // OmniWM events, so a workspace switch needs no subprocess call. The
 // right-cluster pills read IOPS, CoreAudio, DisplayServices,
 // SCDynamicStore and IOBluetooth directly instead of shelling out.
-// Timings land in /tmp/omacchiato-bar.log as `switch <ws> <ms>`.
+// Timings land in ~/Library/Logs/omacchiato/bar.log as `switch <ws> <ms>`.
 import ApplicationServices
 import AppKit
 import CoreAudio
@@ -156,17 +156,8 @@ func handIndex(at x: CGFloat, in slot: NSRect, count: Int) -> Int {
     return min(n - 1, max(0, Int((x - slot.minX) / slot.width * CGFloat(n))))
 }
 
-let logURL = URL(fileURLWithPath: "/tmp/omacchiato-bar.log")
-func tlog(_ m: String) {
-    let line = "\(Date()) \(m)\n"
-    if let h = try? FileHandle(forWritingTo: logURL) {
-        h.seekToEndOfFile()
-        h.write(line.data(using: .utf8)!)
-        try? h.close()
-    } else {
-        try? line.data(using: .utf8)!.write(to: logURL)
-    }
-}
+let logPath = logDir + "/bar.log"
+func tlog(_ m: String) { appendLog(m, to: logPath) }
 
 struct BundleIdentifier {
     let rawValue: String

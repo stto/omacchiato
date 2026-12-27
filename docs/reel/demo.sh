@@ -42,8 +42,8 @@ key "Super+6" "Switch workspace"; $B/omacchiato-omni slot 6; sleep 1.2
 for i in 1 2 3 4 5; do key "Super+⇧+T" "Next theme"; $B/theme-next >/dev/null 2>&1; sleep 2.8; done
 key "Super+5" "Switch workspace"; $B/omacchiato-omni slot 5; sleep 1
 
-key "Super+K" "Every shortcut"; touch /tmp/omacchiato-bar-cheatsheet; sleep 3.5
-touch /tmp/omacchiato-bar-cheatsheet; sleep 0.8
+key "Super+K" "Every shortcut"; touch ~/.local/state/omacchiato/bar-cheatsheet; sleep 3.5
+touch ~/.local/state/omacchiato/bar-cheatsheet; sleep 0.8
 
 key "⌥+\`" "Quake terminal"; wm toggle-quake-terminal; sleep 2.5
 wm toggle-quake-terminal; sleep 1.2

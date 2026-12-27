@@ -69,10 +69,13 @@ Small repo, strong opinions. PRs are welcome when they keep these.
   `tests/`, so the bug stays fixed.
 - Test on stock bash: `bash -n` is the floor, `/bin/bash script.sh`
   is the truth.
-- The debug story is `/tmp/omacchiato-*.log`. The bar and the overview
-  write there with `tlog`, and launchd sends the gesture daemon's output
-  there. The bar's stderr goes to `/tmp/omacchiato-bar.err`. Keep it
-  that way; it is what bug reports run on.
+- The debug story is `~/Library/Logs/omacchiato/`. The bar and the
+  overview write there with `tlog`, and launchd sends the gesture daemon's
+  output there. The bar's stderr goes to `bar.err` in the same folder.
+  Keep it that way; it is what bug reports run on.
+- Never put a log or a control file under a fixed name in `/tmp`. Logs go
+  to `~/Library/Logs/omacchiato/`, control files to
+  `~/.local/state/omacchiato/`, and both folders are mode 0700.
 - Theme packs are the easiest contribution: copy a directory under
   `themes/`, provide `colors.toml`, `sketchybar.sh` (the bar reads its
   palette from that file, keeping the omarchy theme format), `borders.sh`,
