@@ -22,6 +22,7 @@ STATE_DIR="$HOME/.local/state/omacchiato"
 MAP="$STATE_DIR/collapse-map"
 LOGS="$HOME/Library/Logs/omacchiato"
 mkdir -p "$STATE_DIR" "$LOGS" && chmod 700 "$STATE_DIR" "$LOGS"
+(umask 077 && touch "$LOGS/ws-collapse.log")
 
 OMNI="$HOME/.local/bin/omacchiato-omni"
 case "${1:-}" in

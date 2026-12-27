@@ -114,7 +114,7 @@ var keepAwakeHeldDisplay = false
 var keepAwakeEnd: Timer?
 
 func readKeepAwake() -> KeepAwake {
-    keepAwakeNow(state: (try? String(contentsOfFile: keepAwakeStateFile, encoding: .utf8)) ?? "", now: Date())
+    keepAwakeNow(state: readControlFile(keepAwakeStateFile) ?? "", now: Date())
 }
 
 func writeKeepAwake(_ text: String) {
@@ -172,11 +172,11 @@ func applyKeepAwake(reason: String? = nil) {
 func startKeepAwake() {
     let folder = (keepAwakeStateFile as NSString).deletingLastPathComponent
     try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
-    var last = try? String(contentsOfFile: keepAwakeStateFile, encoding: .utf8)
+    var last = readControlFile(keepAwakeStateFile)
     // The script writes a temp file and renames it, which only the folder
     // sees. Other files in the folder change too, so compare the text.
     watch(folder, create: false) {
-        let text = try? String(contentsOfFile: keepAwakeStateFile, encoding: .utf8)
+        let text = readControlFile(keepAwakeStateFile)
         guard text != last else { return }
         last = text
         applyKeepAwake()

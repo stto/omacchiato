@@ -334,6 +334,9 @@ elif [ ! -x "$HOME/.local/bin/omacchiato-overview" ] || [ "$REPO_DIR/helper/over
   log "Building omacchiato-overview"
   "$REPO_DIR/bin/omacchiato-build" overview "$HOME/.local/bin/omacchiato-overview"
 fi
+# A daemon from the old binary stays up across an install, with the old
+# paths. The next swipe or Super+O starts the new one.
+pkill -f 'omacchiato-overview --daemon' 2>/dev/null || true
 
 
 # the status bar itself: one process for the surfaces, reading its own
@@ -416,6 +419,8 @@ fi
 # launchd opens the agents' log files, so their folder must exist first
 LOG_DIR="$HOME/Library/Logs/omacchiato"
 mkdir -p "$LOG_DIR" && chmod 700 "$LOG_DIR" "$STATE_DIR"
+touch "$LOG_DIR/bar.err" "$LOG_DIR/gesture.log"
+chmod 600 "$LOG_DIR/bar.err" "$LOG_DIR/gesture.log"
 
 cat > "$HOME/Library/LaunchAgents/com.omacchiato.bar.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

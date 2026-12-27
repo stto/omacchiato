@@ -2,7 +2,7 @@ import Foundation
 
 // --- private files -------------------------------------------------------------
 // Logs and control files live in the user's own folders, never in /tmp, where
-// another account can put a file or a symlink there first. The overview and
+// another account can put a file or a symlink first. The overview and
 // the gesture daemon are built on their own, so they hold the same paths and
 // checks: keep the three in step.
 

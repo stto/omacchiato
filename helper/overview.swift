@@ -87,7 +87,9 @@ let showOnLaunch = CommandLine.arguments.contains("--show")
 let isClose = CommandLine.arguments.contains("close")
 
 if !isDaemon {
-    if let old = try? String(contentsOfFile: pidPath, encoding: .utf8),
+    var info = stat()
+    if lstat(pidPath, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+        let old = try? String(contentsOfFile: pidPath, encoding: .utf8),
         let pid = pid_t(old.trimmingCharacters(in: .whitespacesAndNewlines)),
         kill(pid, 0) == 0 {
         kill(pid, isClose ? SIGUSR2 : SIGUSR1) // close / toggle
@@ -153,7 +155,13 @@ func tlog(_ m: String) {
     var line = "\(Date()) "
     for scalar in m.unicodeScalars {
         switch scalar.properties.generalCategory {
-        case .control, .lineSeparator, .paragraphSeparator: line += "\\u{\(String(scalar.value, radix: 16))}"
+        case .control, .lineSeparator, .paragraphSeparator:
+            switch scalar {
+            case "\n": line += "\\n"
+            case "\r": line += "\\r"
+            case "\t": line += "\\t"
+            default: line += "\\u{\(String(scalar.value, radix: 16))}"
+            }
         default: line.unicodeScalars.append(scalar)
         }
     }

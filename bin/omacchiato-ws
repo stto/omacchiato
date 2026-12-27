@@ -23,5 +23,6 @@ case "$op" in
     r="$("$OMNI" "$op" 2>&1)" || true
     logs="$HOME/Library/Logs/omacchiato"
     mkdir -p "$logs" && chmod 700 "$logs"
-    echo "$(date +%T) op=$op resp='$(echo "$r" | head -c 120)'" >> "$logs/ws.log" ;;
+    resp="$(printf '%s' "$r" | head -c 120 | tr '[:cntrl:]' ' ')" # one line per step
+    (umask 077 && echo "$(date +%T) op=$op resp='$resp'" >> "$logs/ws.log") ;;
 esac

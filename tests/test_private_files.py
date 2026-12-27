@@ -53,6 +53,13 @@ class LogTests(Home):
         self.assertIn("op=next resp='ok'", (self.logs / "ws.log").read_text())
         self.assertPrivate(self.logs)
 
+    def test_workspace_log_is_one_private_line_per_step(self):
+        self.fake_omni("printf 'first\\nsecond\\n'")
+        self.run_script("omacchiato-ws", "next")
+        log = self.logs / "ws.log"
+        self.assertEqual(len(log.read_text().splitlines()), 1)
+        self.assertEqual(stat.S_IMODE(os.stat(log).st_mode), 0o600)
+
     def test_collapse_tells_the_bar_through_the_private_folder(self):
         displays = '{"result":{"payload":{"displays":[{}],"windows":[]}}}'
         self.fake_omni(f"echo '{displays}'")

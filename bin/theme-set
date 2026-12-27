@@ -38,6 +38,7 @@ fi
 LOGS="$HOME/Library/Logs/omacchiato"
 mkdir -p "$LOGS" && chmod 700 "$LOGS"
 LOG="${OMACCHIATO_THEME_LOG:-$LOGS/theme.log}"
+[ -e "$LOG" ] || (umask 077 && : > "$LOG")
 log() { printf '%s [%s] %s\n' "$(date '+%F %T')" "$$" "$*" >> "$LOG"; }
 [ "$(wc -c < "$LOG" 2>/dev/null || echo 0)" -lt 200000 ] || : > "$LOG"
 
