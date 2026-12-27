@@ -20,7 +20,8 @@ export PATH="/opt/homebrew/bin:$PATH"
 
 STATE_DIR="$HOME/.local/state/omacchiato"
 MAP="$STATE_DIR/collapse-map"
-mkdir -p "$STATE_DIR"
+LOGS="$HOME/Library/Logs/omacchiato"
+mkdir -p "$STATE_DIR" "$LOGS" && chmod 700 "$STATE_DIR" "$LOGS"
 
 OMNI="$HOME/.local/bin/omacchiato-omni"
 case "${1:-}" in
@@ -54,9 +55,9 @@ for gws in sorted(guests):
         printf '%s	%s
 ' "$wid" "$gws" >>"$MAP"
       sleep 0.3
-      echo "$(date '+%F %T') collapsed (omniwm) window -> $target (from $gws)" >>/tmp/omacchiato-ws-collapse.log
+      echo "$(date '+%F %T') collapsed (omniwm) window -> $target (from $gws)" >>"$LOGS/ws-collapse.log"
     done
-    : > /tmp/omacchiato-bar-moved
+    : > "$STATE_DIR/bar-moved"
     ;;
   restore)
     [ -s "$MAP" ] || exit 0
@@ -67,11 +68,11 @@ for gws in sorted(guests):
       "$OMNI" focus-window "$wid" >/dev/null 2>&1 || continue
       sleep 0.4
       "$OMNI" command move-to-workspace "{\"workspaceNumber\":$gws}" >/dev/null 2>&1 &&
-        echo "$(date '+%F %T') restored (omniwm) window -> $gws" >>/tmp/omacchiato-ws-collapse.log
+        echo "$(date '+%F %T') restored (omniwm) window -> $gws" >>"$LOGS/ws-collapse.log"
       sleep 0.3
     done <"$MAP.run"
     rm -f "$MAP.run"
-    : > /tmp/omacchiato-bar-moved
+    : > "$STATE_DIR/bar-moved"
     ;;
   *) echo "usage: omacchiato-ws-collapse <collapse|restore>" >&2; exit 2 ;;
 esac

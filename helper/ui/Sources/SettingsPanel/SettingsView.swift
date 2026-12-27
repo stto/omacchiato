@@ -838,9 +838,12 @@ struct SettingsDebugPage: View {
                        isOn: Binding(get: { on }, set: { actions.set("debug", $0 ? "on" : nil) }))
             } footer: {
                 HStack {
-                    Text("Writes the memory in use to /tmp/omacchiato-bar.log (debug = on).")
+                    Text("Writes the memory in use to ~/Library/Logs/omacchiato/bar.log (debug = on).")
                     Spacer()
-                    Button("Open Log") { actions.open(URL(fileURLWithPath: "/tmp/omacchiato-bar.log")) }
+                    Button("Open Log") {
+                        let log = NSString(string: "~/Library/Logs/omacchiato/bar.log").expandingTildeInPath
+                        actions.open(URL(fileURLWithPath: log))
+                    }
                 }
             }
         }

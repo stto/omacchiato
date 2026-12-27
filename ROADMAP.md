@@ -32,9 +32,9 @@ swiftc -O -F /System/Library/PrivateFrameworks -framework SkyLight \
   -framework DisplayServices \
   -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist \
   -Xlinker helper/bar-info.plist \
-  -o /tmp/omacchiato-bar helper/bar/*.swift &&
-codesign -f -s "Apple Development" --identifier com.omacchiato.bar /tmp/omacchiato-bar &&
-/tmp/omacchiato-bar &
+  -o "$TMPDIR/omacchiato-bar" helper/bar/*.swift &&
+codesign -f -s "Apple Development" --identifier com.omacchiato.bar "$TMPDIR/omacchiato-bar" &&
+"$TMPDIR/omacchiato-bar" &
 ```
 
 It exists to price one question: how much of the bar's latency is the

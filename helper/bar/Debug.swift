@@ -3,7 +3,7 @@ import Foundation
 
 // --- debug ---------------------------------------------------------------------
 // With `debug = on` in bar-pills.conf, the bar logs its memory once a
-// minute to /tmp/omacchiato-bar.log. It reads the key at each tick, so
+// minute to ~/Library/Logs/omacchiato/bar.log. It reads the key at each tick, so
 // the log starts and stops with no restart.
 
 func memoryLine(footprint: UInt64, mallocInUse: UInt64) -> String {

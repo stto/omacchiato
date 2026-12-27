@@ -13,11 +13,12 @@ about: Something broken in the Omacchiato stack
 - Apple Development signing identity present? (install.sh says at build time):
 - Clone location (matters for TCC — `~/Documents` clones copy configs):
 
-**Logs** — the stack writes its diagnostics to `/tmp`. Attach whatever
+**Logs** — the stack writes its diagnostics to
+`~/Library/Logs/omacchiato/`. Attach whatever
 exists of:
 
 ```sh
-ls -la /tmp/omacchiato-*.log
+ls -la ~/Library/Logs/omacchiato/
 ```
 
 For bar issues also paste the failing item's state:

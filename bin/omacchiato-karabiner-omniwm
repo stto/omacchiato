@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# omacchiato-karabiner-omniwm <install|remove> — the exec chords.
+# omacchiato-karabiner-omniwm <install|remove|move-paths> — the exec chords.
 #
 # OmniWM's hotkey system has no exec/shell command (verified against
 # HotkeyCommand.swift: window-management cases only), so every chord
@@ -21,6 +21,19 @@ APPS="$HOME/.config/omacchiato/apps.conf"   # resolved by install.sh
 MARK="omacchiato-omniwm"                     # rule-description prefix, removal key
 
 [ -f "$KARABINER" ] || { echo "no karabiner.json" >&2; exit 1; }
+
+# An edited karabiner.json keeps its rules across installs, so an older
+# rule still writes to /tmp, which the bar no longer watches. Repoint that
+# one path and nothing else. `cat` keeps a symlinked config a symlink.
+if [ "${1:-}" = move-paths ]; then
+  old=/tmp/omacchiato-bar-cheatsheet
+  grep -q "$old" "$KARABINER" || exit 0
+  moved=$(mktemp)
+  trap 'rm -f "$moved"' EXIT
+  sed "s|$old|~/.local/state/omacchiato/bar-cheatsheet|g" "$KARABINER" > "$moved"
+  cat "$moved" > "$KARABINER"
+  exit 0
+fi
 
 TERMINAL=Ghostty BROWSER=Safari MUSIC=Spotify MESSENGER=Slack
 [ -f "$APPS" ] && . "$APPS" 2>/dev/null
@@ -106,7 +119,7 @@ rules = slot_rules + [
     rule("lock", "l", SHIFT, cmd=f"{home}/.local/bin/omacchiato-helper lock"),
     rule("mute microphone", "m", SUPER, cmd=f"{home}/.local/bin/omacchiato-helper mic toggle >/dev/null 2>&1"),
     rule("keep awake", "escape", SUPER, cmd=f"{home}/.local/bin/omacchiato-keep-awake toggle"),
-    rule("cheatsheet", "k", SUPER, cmd="/usr/bin/touch /tmp/omacchiato-bar-cheatsheet"),
+    rule("cheatsheet", "k", SUPER, cmd="/usr/bin/touch ~/.local/state/omacchiato/bar-cheatsheet"),
     # OmniWM has no close-window command (HotkeyCommand.swift) — send
     # the app-level Cmd+W instead, which closes the focused window.
     # In Ghostty, herdr takes Cmd+W to close a tab, so send Ghostty's

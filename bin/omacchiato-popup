@@ -5,4 +5,6 @@
 # menubar, a plugin pill's name), apple or appmenu. display is its name as
 # macOS shows it, such as "DELL U2722D (1)"; without one, the display under the
 # pointer. With no item, it closes the open popup.
-printf '%s\n' "$*" > /tmp/omacchiato-bar-popup
+state="$HOME/.local/state/omacchiato"
+mkdir -p "$state" && chmod 700 "$state"
+printf '%s\n' "$*" > "$state/bar-popup"

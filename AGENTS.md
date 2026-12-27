@@ -110,9 +110,13 @@ Notes about one Mac go in AGENTS.local.md, which git ignores.
   `main()` behind `if __name__ == "__main__"`.
 - For the look of the bar, rebuild, restart and look at it, for example
   with `screencapture -x -R0,0,3000,40 bar.png`.
-- Logs: `/tmp/omacchiato-bar.log` (timings and `tlog` lines),
-  `/tmp/omacchiato-bar.err`, `/tmp/omacchiato-gesture.log`,
-  `/tmp/omacchiato-overview.log`, `/tmp/omacchiato-ws.log`.
+- Logs, in `~/Library/Logs/omacchiato/`: `bar.log` (timings and `tlog`
+  lines), `bar.err`, `gesture.log`, `overview.log`, `ws.log`,
+  `ws-collapse.log`, `theme.log`.
+- Control, flag and lock files are in `~/.local/state/omacchiato/`. Never
+  use a fixed name in `/tmp`: another account can put a file or a symlink
+  there first. `helper/bar/PrivateFiles.swift` holds the paths and checks,
+  and the overview and the gesture daemon repeat them.
 - Launch agents: `com.omacchiato.bar` and `com.omacchiato.gesture`. Restart
   one with `launchctl kickstart -k "gui/$(id -u)/<label>"`.
 
@@ -290,7 +294,7 @@ Notes about one Mac go in AGENTS.local.md, which git ignores.
   that show private data (clock, weather, status, wi-fi, activity, menu
   bar apps, pull requests and AI usage) from the sample data, and hides the clock's
   event name and the user's name in the Apple menu. Use it for a screen recording that goes public.
-- `omacchiato-popup <item> [display]` writes `/tmp/omacchiato-bar-popup`, and
+- `omacchiato-popup <item> [display]` writes `~/.local/state/omacchiato/bar-popup`, and
   the bar opens that item's popup as a click would. It reads the file
   50 ms after a change, because a shell redirect empties the file first.
   Use it for screenshots instead of posted clicks.
@@ -300,7 +304,7 @@ Notes about one Mac go in AGENTS.local.md, which git ignores.
 - If OmniWM does not answer, the bar counts that as no window manager.
   It still draws on every screen with no workspace chips, and looks for
   OmniWM again every 5 s. If the bar is missing, read
-  `/tmp/omacchiato-bar.err` and
+  `~/Library/Logs/omacchiato/bar.err` and
   `launchctl print "gui/$(id -u)/com.omacchiato.bar"` (runs, last exit code).
 
 ## Quit on close (`QuitOnClose.swift`)
@@ -371,7 +375,7 @@ Notes about one Mac go in AGENTS.local.md, which git ignores.
   only the last. Every file that another program reloads is written to a
   temp file and renamed: Ghostty showed its Configuration Errors window
   when a reload read a half-written theme file. Each run logs to
-  `/tmp/omacchiato-theme.log`.
+  `~/Library/Logs/omacchiato/theme.log`.
 - The bar and Karabiner start theme-set with launchd's PATH, where
   `python3` is the system's 3.9. Keep its Python to 3.9: `tomllib` (3.11)
   once stopped it before the `settings.toml` write, so OmniWM never
@@ -541,6 +545,5 @@ Notes about one Mac go in AGENTS.local.md, which git ignores.
 
 `vulnerabilities.md` on upstream's `vulnerabilities` branch is a static
 audit from 2026-08-17. Upstream fixed or removed its real findings.
-Low items that remain: fixed `/tmp` log paths (a risk only on a Mac with
-more than one account), `popen` of the `gesture.json` command strings,
+Low items that remain: `popen` of the `gesture.json` command strings,
 and `omacchiato-karabiner-omniwm`, which sources `apps.conf` as shell.

@@ -21,5 +21,7 @@ case "$op" in
   move) "$OMNI" command move-to-workspace "{\"workspaceNumber\":$slot}" >/dev/null 2>&1 || true ;;
   next | prev)
     r="$("$OMNI" "$op" 2>&1)" || true
-    echo "$(date +%T) op=$op resp='$(echo "$r" | head -c 120)'" >> /tmp/omacchiato-ws.log ;;
+    logs="$HOME/Library/Logs/omacchiato"
+    mkdir -p "$logs" && chmod 700 "$logs"
+    echo "$(date +%T) op=$op resp='$(echo "$r" | head -c 120)'" >> "$logs/ws.log" ;;
 esac
