@@ -153,6 +153,14 @@ func tlog(_ m: String) {
     }
 }
 
+// A key code maps to a letter through the keyboard layout, and logs end up
+// in bug reports, so only the control keys show theirs: esc, backspace,
+// return and keypad enter.
+func keyLogLine(_ code: UInt16, shown: [String]) -> String {
+    let control: Set<UInt16> = [53, 51, 36, 76]
+    return control.contains(code) ? "keyDown code=\(code) shown=\(shown)" : "keyDown shown=\(shown)"
+}
+
 // --- omniwm --------------------------------------------------------------
 
 // OmniWM can start or quit while this daemon runs, so whether it is up is
@@ -854,9 +862,7 @@ final class ContentView: NSView {
         searchPill?.layer?.borderColor = accent.cgColor
     }
     override func keyDown(with event: NSEvent) {
-        // the KEYCODE is what debugging needs; the character it produced
-        // is input, and /tmp/omacchiato-*.log is world-readable
-        tlog("keyDown code=\(event.keyCode) shown=\(shownIds)")
+        tlog(keyLogLine(event.keyCode, shown: shownIds))
         switch event.keyCode {
         case 53: // esc — clear an active search first, close on the second
             if filter.isEmpty { hideOverlay() } else { filter = ""; applyFilter() }
