@@ -712,9 +712,13 @@ treats each rebuild as a new app and you re-grant after every install.
   remapping one. `omacchiato-gesture`'s event tap is gesture-only and
   listen-only (`1 << NSEventTypeGesture`,
   `kCGEventTapOptionListenOnly`), so it cannot see or alter a
-  keystroke. Debug logs (`~/Library/Logs/omacchiato/`) carry window titles,
-  app names and workspace numbers, never input. The menu bar apps pill
-  posts mouse clicks and reads no keys.
+  keystroke. The menu bar apps pill posts mouse clicks and reads no keys.
+- **Debug logs stay on your Mac, in `~/Library/Logs/omacchiato/`.** The
+  folder is closed to other accounts. The logs carry window titles, app
+  names, workspace numbers, and Wi-Fi network and phone names. The
+  overview also logs the key code of each key you type into it, so its
+  log can show what you searched for. Read a log before you attach it to
+  a bug report.
 
 ## App choices and shell
 
