@@ -421,6 +421,7 @@ LOG_DIR="$HOME/Library/Logs/omacchiato"
 mkdir -p "$LOG_DIR" && chmod 700 "$LOG_DIR" "$STATE_DIR"
 touch "$LOG_DIR/bar.err" "$LOG_DIR/gesture.log"
 chmod 600 "$LOG_DIR/bar.err" "$LOG_DIR/gesture.log"
+mark "log-dir"
 
 cat > "$HOME/Library/LaunchAgents/com.omacchiato.bar.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
