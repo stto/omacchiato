@@ -473,7 +473,14 @@ was fetched.
 ## The GitLab merge requests pill
 
 `omacchiato-gitlab-mrs` lists the open merge requests you authored. It
-needs the GitLab CLI, signed in with `glab auth login`.
+needs the GitLab CLI, `glab`, which `install.sh` installs from the
+Brewfile.
+
+To set it up:
+
+1. Sign in with `glab auth login`. The token needs the `api` scope,
+   because marking a merge request read writes to GitLab.
+2. Add the pill to `bar-plugins.conf`:
 
 ```
 [gitlab]
@@ -483,38 +490,87 @@ interval = 120
 
 It reads gitlab.com. For a self-hosted GitLab, sign in with
 `glab auth login --hostname gitlab.example.com` and add
-`--host gitlab.example.com` to the command. Two pills with different
-names and hosts show both.
+`--host gitlab.example.com` to the command. For both, add two pills with
+different names:
 
-`project:<path>` keeps one project, or every project in a group, and
-`label:<name>` keeps the merge requests with that label.
-`-project:<path>` and `-label:<name>` leave them out. For the icon, the
-Nerd Font GitLab glyph is U+F296.
+```
+[gitlab]
+command = omacchiato-gitlab-mrs
 
-The popup is the panel of [the GitHub pill](#the-github-pull-requests-pill),
-with the same stages and stacks. A merge request reads Needs You when its
-pipeline failed, it has conflicts, a reviewer requested changes or a
-thread from someone else is not resolved. It is Ready to Merge once
-someone approved it and GitLab counts the approvals as enough.
-`gitlab_panel` in `bar-pills.conf` picks `reminders` or `tracker`, with
-the pill's name. The pill turns red while a pipeline fails. One answer serves five minutes. If
-GitLab is out of reach, the popup keeps the last list and says when it
-was fetched. It reads up to 50 open merge requests.
+[work]
+command = omacchiato-gitlab-mrs --host gitlab.example.com
+```
 
-An update is a pending item on your GitLab To-Do list for the merge
-request: a review request, a mention, a failed pipeline and the like.
-GitLab makes none for an ordinary comment. An update puts a blue dot on
-the row and a `!` on the pill. Merged and closed merge requests stay for
-a week while their To-Do is pending.
+The other arguments filter the list. `project:<path>` keeps one project,
+or every project in a group, and `label:<name>` keeps the merge requests
+with that label. `-project:<path>` and `-label:<name>` leave them out.
+For the icon, the Nerd Font GitLab glyph is U+F296.
 
-To take one off the list, swipe left on its row or click its blue dot.
-The script stores the last update time in
+The popup is the panel of [the GitHub pill](#the-github-pull-requests-pill).
+A bar at the top counts the open merge requests by stage, and the panel
+then groups them by stage, in this order:
+
+- Needs You: the pipeline failed, the branch has merge conflicts, a
+  reviewer requested changes, or a thread from someone else is not
+  resolved
+- Checks Running
+- In Review: waiting for a review
+- Ready to Merge: approved, with a passing pipeline and no conflicts
+- Drafts
+- Done: merged or closed in the last week, while its To-Do is pending
+
+A row shows the merge request's mark, its title, the project and number,
+such as `group/app!12`, the lines added and removed, and the time since
+its last change. One that targets the branch of another is indented
+under it. Under one that needs you, a red line says why, such as "2
+checks failed" or "3 threads to resolve". A click on a row opens it.
+
+`gitlab_panel` in `bar-pills.conf` picks another design, with the pill's
+name from `bar-plugins.conf`. `reminders` shows a tile with a count for
+each stage, and a click on a tile shows only that stage. `tracker` shows
+checks, review and merge as three steps on each merge request. The
+default is `inbox`.
+
+```
+gitlab_panel = reminders
+```
+
+"Omacchiato Settings…" has a Merge Requests page for the pill, with the
+design previews and a field for the options.
+
+The pill turns red while a pipeline fails on any open merge request.
+
+To take a merge request off the list, swipe left on its row with two
+fingers and click Read, swipe further to mark it read at once, or click
+its blue dot. The script stores its last update time in
 `~/.config/omacchiato/gitlab-mrs-read-<host>.json` and marks its To-Dos
 done. It comes back when GitLab updates it again. Unsubscribing from a
 merge request also drops it.
 
-"Omacchiato Settings…" has a Merge Requests page for the pill, with the
-design previews and a field for the options.
+An update is a pending item on your GitLab To-Do list for the merge
+request. It puts a blue dot on the row and a `!` on the pill. One answer
+serves five minutes. If GitLab is out of reach, the popup keeps the last
+list and says when it was fetched.
+
+### Differences from the GitHub pill
+
+| | GitHub pill | GitLab pill |
+|---|---|---|
+| Command line tool | `gh` | `glab` |
+| Server | github.com | gitlab.com, or a self-hosted GitLab with `--host` |
+| Arguments | any GitHub search qualifier | `project:` and `label:` only, each with `-` to leave out |
+| An update | an unread notification | a pending To-Do: review requests, mentions, failed pipelines and the like, but not ordinary comments |
+| The dot goes | when you open the PR, or mark it read | when GitLab closes the To-Do, or you mark it read |
+| Approved | GitHub's review decision | GitLab counts the approvals as enough, and at least one person approved |
+| Most it lists | 100 open, 50 merged or closed | 50 open, 20 merged and 20 closed |
+
+In a pipeline, a job that is allowed to fail counts as passed, so does
+one that waits for a manual start, and a cancelled job counts as failed.
+The pill reads the first 50 jobs of a pipeline, the first 30 threads of a
+merge request and 100 pending To-Dos.
+
+An older self-hosted GitLab may not know a field that the script asks
+for. The popup then shows GitLab's error.
 
 ## The keep-awake pill
 

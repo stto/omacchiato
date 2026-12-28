@@ -506,7 +506,12 @@ Notes about one Mac go in AGENTS.local.md, which git ignores.
   with no approval rules calls every one approved. The query asks for 50
   merge requests: 100 timed out on gitlab.com. An update is a pending
   To-Do, because GitLab has no notification inbox in its API. `--mark-read`
-  marks those done.
+  stores the `updatedAt` in `gitlab-mrs-read-<host>.json` and marks those
+  To-Dos done. Cache and read files are per host, so two pills can read
+  two servers. The marks and sentences match the GitHub script's. A job
+  with `allowFailure` or a `MANUAL` status counts as passed. To check a
+  change to the query, send it to `https://gitlab.com/api/graphql`: GitLab
+  validates the fields and the complexity without a token.
 - `omacchiato-keep-awake on | off | toggle | for <minutes>` writes
   `~/.local/state/omacchiato/keep-awake`: `on`, `off`, or an end time.
   `KeepAwake.swift` watches that folder and holds the assertion, so a

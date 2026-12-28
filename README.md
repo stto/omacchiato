@@ -230,8 +230,9 @@ Left to right:
   fit next to the camera notch, so its row carries an open-app mark and
   a click opens the app instead.
 - **Plugin pills**: anything you add in `bar-plugins.conf`. The
-  repo ships an AI usage pill, a GitHub pull requests pill, a
-  keep-awake pill and an AirPods pill; see [Plugin pills](#plugin-pills).
+  repo ships an AI usage pill, a GitHub pull requests pill, a GitLab
+  merge requests pill, a keep-awake pill and an AirPods pill; see
+  [Plugin pills](#plugin-pills).
 - **Weather**: wttr.in. The popup looks like the iOS Weather app: the
   temperature now, the next 24 hours in 3-hour steps, three days with
   their range, and tiles for wind, humidity, UV and sunrise.
@@ -335,8 +336,12 @@ popup rows, and the bar draws the result. The format is under
   PR in the list sits under it, indented. To mark a PR read, swipe left
   on it with two fingers, or click its blue dot. It leaves the list
   until GitHub updates it again, and its notification is marked read.
-- **GitLab merge requests** (`omacchiato-gitlab-mrs`): the same for your
-  open merge requests on gitlab.com or a self-hosted GitLab. See
+- **GitLab merge requests** (`omacchiato-gitlab-mrs`): the GitHub pill's
+  twin for your open merge requests, on gitlab.com or a self-hosted
+  GitLab. It has the same popup: the stages, the bar that counts them,
+  stacks, lines added and removed, and mark as read. An update is a
+  pending item on your GitLab To-Do list, so an ordinary comment makes no
+  blue dot. It needs `glab auth login`; see
   [the GitLab pill](docs/bar.md#the-gitlab-merge-requests-pill).
 - **Keep awake** (`omacchiato-keep-awake`): a cup, dimmed while the Mac
   may sleep, in the accent colour while Omacchiato or another app keeps
@@ -700,7 +705,8 @@ treats each rebuild as a new app and you re-grant after every install.
   position and wttr.in guesses your city from your IP address. Hide the
   weather pill and nothing leaves the machine. The plugin pills contact more hosts: the AI usage pill
   calls each provider's usage API through tokscale and each provider's
-  status page, and the GitHub pill calls `api.github.com` through `gh`.
+  status page, the GitHub pill calls `api.github.com` through `gh`, and
+  the GitLab pill calls gitlab.com, or your own GitLab, through `glab`.
 - **Omacchiato's own binaries never run as root.** `install.sh` uses no
   sudo, installs no LaunchDaemon, and every helper it builds runs as
   you, in your login session.
@@ -751,7 +757,8 @@ and `workspace-icons.conf` sets an icon per workspace.
 
 [docs/bar.md](docs/bar.md) is the reference for all three, with the
 rows and keys a plugin can return and a section on each pill that
-ships: AI usage, AirPods, GitHub pull requests and keep awake.
+ships: AI usage, AirPods, GitHub pull requests, GitLab merge requests
+and keep awake.
 
 
 ## Themes
