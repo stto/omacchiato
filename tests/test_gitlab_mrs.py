@@ -63,6 +63,11 @@ class Arguments(unittest.TestCase):
         self.assertIn('not: {labels: ["wip"]}', query)
         self.assertNotIn("labels:", gl.list_query(gl.parse_args([])))
 
+    def test_closed_ones_are_asked_for_with_both_ends_of_the_week(self):
+        # GitLab refuses closedAfter on its own
+        query = gl.list_query(gl.parse_args([]), gl.datetime(2026, 12, 28, 12, tzinfo=gl.timezone.utc))
+        self.assertIn('closedAfter: "2026-12-21T12:00:00Z", closedBefore: "2026-12-29T12:00:00Z"', query)
+
 
 class Marks(unittest.TestCase):
     def test_approved_is_green_with_no_sentence(self):

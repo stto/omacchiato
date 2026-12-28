@@ -95,7 +95,12 @@ def list_query(args, now=None):
         filters += ", labels: %s" % json.dumps(args["labels"])
     if args["not_labels"]:
         filters += ", not: {labels: %s}" % json.dumps(args["not_labels"])
-    since = json.dumps(((now or datetime.now(timezone.utc)) - timedelta(days=CLOSED_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    now = now or datetime.now(timezone.utc)
+
+    def stamp(days):
+        return json.dumps((now + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+    since = stamp(-CLOSED_DAYS)
 
     def authored(name, search, fields):
         return "%s: authoredMergeRequests(%s%s) { nodes { %s } }" % (name, search, filters, fields)
@@ -103,7 +108,9 @@ def list_query(args, now=None):
     return "query { currentUser { username %s %s %s %s } }" % (
         authored("open", "state: opened, first: %d" % PAGE, FIELDS),
         authored("merged", "state: merged, mergedAfter: %s, first: 20" % since, DONE_FIELDS),
-        authored("closed", "state: closed, closedAfter: %s, first: 20" % since, DONE_FIELDS),
+        # GitLab wants both ends for closedAfter. Tomorrow allows for a slow clock here.
+        authored("closed", "state: closed, closedAfter: %s, closedBefore: %s, first: 20" % (since, stamp(1)),
+                 DONE_FIELDS),
         # ponytail: one page. Paginate if 100 pending merge request To-Dos is ever too few.
         "todos(state: pending, type: MERGEREQUEST, first: 100) "
         "{ nodes { id targetEntity { ... on MergeRequest { iid project { fullPath } } } } }")
