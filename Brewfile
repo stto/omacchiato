@@ -17,5 +17,6 @@ brew "btop"
 brew "starship"
 brew "jq"
 brew "gh"                  # the GitHub pull requests pill
+brew "glab"                # the GitLab merge requests pill
 
 cask "font-jetbrains-mono-nerd-font"

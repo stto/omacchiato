@@ -499,6 +499,11 @@ Notes about one Mac go in AGENTS.local.md, which git ignores.
   muted clock for waiting. The sentence under a PR appears only when it
   says more than the mark: merged, closed, conflicts, a failed check,
   changes requested, or the number of threads to resolve.
+- `omacchiato-gitlab-mrs [--host <name>] [filters]` is the GitLab twin of
+  the GitHub script, through `glab api graphql`. It calls a merge request
+  approved only when GitLab does and someone approved, because a project
+  with no approval rules calls every one approved. The query asks for 50
+  merge requests: 100 timed out on gitlab.com.
 - `omacchiato-keep-awake on | off | toggle | for <minutes>` writes
   `~/.local/state/omacchiato/keep-awake`: `on`, `off`, or an end time.
   `KeepAwake.swift` watches that folder and holds the assertion, so a

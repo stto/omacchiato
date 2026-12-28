@@ -1,0 +1,184 @@
+import json
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from loader import load
+
+gl = load("omacchiato-gitlab-mrs")
+
+
+def mr(n, ci="SUCCESS", state="opened", approved=False, reviews=(), threads=(), base="main",
+       project="a/b", jobs=(), draft=False, conflicts=False):
+    """One merge request, shaped as GitLab's GraphQL API returns it."""
+    return {"iid": str(n), "title": "t" * 80, "state": state, "draft": draft, "conflicts": conflicts,
+            "webUrl": "https://gitlab.com/%s/-/merge_requests/%d" % (project, n),
+            "sourceBranch": "branch-%d" % n, "targetBranch": base, "project": {"fullPath": project},
+            "approved": approved, "approvedBy": {"nodes": [{"username": "x"}] if approved else []},
+            "reviewers": {"nodes": [{"mergeRequestInteraction": {"reviewState": r}} for r in reviews]},
+            "headPipeline": ci and {"status": ci, "jobs": {"nodes": [
+                {"status": status, "allowFailure": allowed} for status, allowed in jobs]}},
+            "discussions": {"nodes": [
+                {"resolvable": True, "resolved": False, "notes": {"nodes": [{"author": {"username": who}}]}}
+                for who in threads]}}
+
+
+def texts(payload):
+    return [r.get("text", "") for r in payload["rows"]]
+
+
+class Arguments(unittest.TestCase):
+    def test_gitlab_com_is_the_default_host(self):
+        self.assertEqual(gl.parse_args([])["host"], "gitlab.com")
+
+    def test_a_self_hosted_instance(self):
+        self.assertEqual(gl.parse_args(["--host", "git.example.org:8443"])["host"], "git.example.org:8443")
+
+    def test_filters(self):
+        args = gl.parse_args(["project:acme", "-project:acme/bots", "label:ready", "-label:wip"])
+        self.assertEqual((args["projects"], args["not_projects"]), (["acme"], ["acme/bots"]))
+        self.assertEqual((args["labels"], args["not_labels"]), (["ready"], ["wip"]))
+
+    def test_a_bad_argument_is_refused(self):
+        for bad in (["--host"], ["--host", "../x"], ["repo:a/b"]):
+            with self.assertRaises(ValueError):
+                gl.parse_args(bad)
+
+    def test_a_project_filter_takes_a_whole_group_but_not_a_name_prefix(self):
+        args = gl.parse_args(["project:acme", "-project:acme/bots"])
+        wanted = [p for p in ("acme/web", "acme/team/api", "acme/bots", "acmecorp/web") if gl.wanted(p, args)]
+        self.assertEqual(wanted, ["acme/web", "acme/team/api"])
+
+    def test_labels_go_into_the_query(self):
+        query = gl.open_query(gl.parse_args(["label:ready", 'label:a "b"', "-label:wip"]))
+        self.assertIn('labels: ["ready", "a \\"b\\""]', query)
+        self.assertIn('not: {labels: ["wip"]}', query)
+        self.assertNotIn("labels:", gl.open_query(gl.parse_args([])))
+
+
+class Marks(unittest.TestCase):
+    def test_approved_is_green_with_no_sentence(self):
+        approved = mr(1, approved=True)
+        self.assertEqual(gl.icon(approved, "me")[1], "green")
+        self.assertEqual(gl.status(approved, "me"), "")
+
+    def test_an_approval_no_one_gave_is_still_waiting(self):
+        # a project with no approval rules calls every merge request approved
+        unreviewed = dict(mr(1), approved=True)
+        self.assertEqual(gl.icon(unreviewed, "me")[1], "muted")
+
+    def test_requested_changes(self):
+        changes = mr(1, approved=True, reviews=("REQUESTED_CHANGES",))
+        self.assertEqual(gl.status(changes, "me"), "Changes requested.")
+        self.assertEqual(gl.icon(changes, "me")[1], "yellow")
+
+    def test_threads_of_others_only(self):
+        self.assertEqual(gl.status(mr(1, threads=("them", "them")), "me"), "2 threads to resolve.")
+        self.assertEqual(gl.icon(mr(1, threads=("me",)), "me"), gl.icon(mr(2), "me"))
+
+    def test_conflicts_read_as_failed(self):
+        self.assertEqual(gl.icon(mr(1, conflicts=True), "me"), gl.icon(mr(2, ci="FAILED"), "me"))
+
+    def test_pipeline_states(self):
+        states = {s: gl.ci_state(mr(1, ci=s)) for s in ("SUCCESS", "SKIPPED", "MANUAL", "FAILED", "CANCELED",
+                                                       "RUNNING", "PENDING", "CREATED")}
+        self.assertEqual(states, {"SUCCESS": "passed", "SKIPPED": "passed", "MANUAL": "passed",
+                                  "FAILED": "failed", "CANCELED": "failed", "RUNNING": "running",
+                                  "PENDING": "running", "CREATED": "running"})
+        self.assertIsNone(gl.ci_state(mr(1, ci=None)))
+
+    def test_a_failed_job_shows_while_the_pipeline_still_runs(self):
+        running = mr(1, ci="RUNNING", jobs=[("FAILED", False), ("RUNNING", False), ("FAILED", True),
+                                            ("SUCCESS", False)])
+        self.assertEqual(gl.ci_state(running), "failed")
+        self.assertEqual(gl.check_counts(running), {"failed": 1, "running": 1, "passed": 2},
+                         "a job that may fail does not count against the pipeline")
+
+
+class Render(unittest.TestCase):
+    def test_list_groups_by_project_with_the_busiest_first(self):
+        p = gl.render([mr(1, project="a/one"), mr(2, project="a/two"), mr(3, project="a/two", ci="FAILED")], "me")
+        self.assertEqual((p["label"], p["color"]), ("3", "red"))
+        t = texts(p)
+        self.assertEqual((t[0], p["rows"][0]["detail"]), ("a/two", "2"))
+        self.assertTrue(t[1].startswith("!3 "))
+        self.assertEqual(len(t[1]), len("!3 ") + gl.TITLE_MAX)
+        self.assertEqual(t[2].strip(), "Pipeline failed.")
+        self.assertIn("a/one", t)
+
+    def test_stack(self):
+        stacked = texts(gl.render([mr(11), mr(12, base="branch-11"), mr(13, base="branch-12")], "me"))
+        self.assertTrue(stacked[1].startswith("!11 "))
+        self.assertTrue(stacked[2].startswith("  ↳ !12 "))
+        self.assertTrue(stacked[3].startswith("    ↳ !13 "))
+
+    def test_stack_loop_lists_both_once(self):
+        loop = texts(gl.render([mr(14, base="branch-15"), mr(15, base="branch-14")], "me"))
+        self.assertEqual([sum("!%d " % n in x for x in loop) for n in (14, 15)], [1, 1])
+
+    def test_no_open_merge_requests_shows_a_green_check(self):
+        p = gl.render([], "me", "git.example.org")
+        self.assertEqual(p["label"], "")
+        self.assertEqual(p["parts"], [{"icon": "\U000F0791", "icon_color": "green"}])
+        self.assertEqual(p["rows"][-1]["url"], "https://git.example.org/dashboard/merge_requests")
+
+
+class Cache(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        patch = mock.patch.object(gl, "CONFIG", directory.name)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_each_host_has_its_own_answer(self):
+        gl.save_cache("gitlab.com", "", {"label": "2"}, 1000)
+        self.assertEqual(gl.fresh("gitlab.com", "", 1001), {"label": "2"})
+        self.assertIsNone(gl.fresh("git.example.org", "", 1001))
+
+    def test_serves_a_young_answer_for_the_same_filters_only(self):
+        gl.save_cache("gitlab.com", "label:x", {"label": "2"}, 1000)
+        self.assertEqual(gl.fresh("gitlab.com", "label:x", 1000 + gl.FRESH_S - 1), {"label": "2"})
+        self.assertIsNone(gl.fresh("gitlab.com", "label:x", 1000 + gl.FRESH_S))
+        self.assertIsNone(gl.fresh("gitlab.com", "", 1001))
+        self.assertIsNone(gl.fresh("gitlab.com", "label:x", 1000 + gl.REFRESH_FLOOR_S, gl.REFRESH_FLOOR_S))
+
+
+class Program(unittest.TestCase):
+    """The script as the bar runs it, with a stand-in for glab."""
+
+    def run_pill(self, glab, *args):
+        import subprocess, sys
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        home = os.path.join(directory.name, "home")
+        fake = os.path.join(directory.name, "glab")
+        with open(fake, "w") as f:
+            f.write("#!%s\nimport sys\n%s" % (sys.executable, glab))
+        os.chmod(fake, 0o755)
+        env = {"HOME": home, "PATH": directory.name + ":/usr/bin:/bin"}
+        done = subprocess.run([sys.executable, gl.__file__, *args], env=env, capture_output=True,
+                              text=True, timeout=60, check=True)
+        return json.loads(done.stdout)
+
+    def test_asks_the_chosen_host_and_drops_filtered_projects(self):
+        answer = {"data": {"currentUser": {"username": "me", "authoredMergeRequests": {"nodes": [
+            mr(1, project="acme/web"), mr(2, project="acme/bots")]}}}}
+        glab = ("assert sys.argv[1:5] == ['api', 'graphql', '--hostname', 'git.example.org'], sys.argv\n"
+                "print(%r)" % json.dumps(answer))
+        payload = self.run_pill(glab, "--host", "git.example.org", "-project:acme/bots")
+        self.assertEqual(payload["label"], "1")
+
+    def test_gitlab_out_of_reach_says_why(self):
+        payload = self.run_pill("sys.exit('glab: 401 Unauthorized (HTTP 401)')")
+        self.assertEqual((payload["label"], payload["color"]), ("--", "muted"))
+        self.assertIn("401", payload["rows"][1]["text"])
+
+    def test_a_graphql_error_is_not_an_empty_list(self):
+        payload = self.run_pill("print('{\"errors\": [{\"message\": \"Query too complex\"}]}')")
+        self.assertEqual(payload["rows"][1]["text"], "Query too complex")
+
+
+if __name__ == "__main__":
+    unittest.main()

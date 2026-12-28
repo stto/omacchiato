@@ -1,0 +1,332 @@
+#!/usr/bin/env python3
+"""Your open GitLab merge requests, as the JSON a bar plugin can return.
+
+`--host <name>` picks a self-hosted GitLab; the default is gitlab.com. The
+other arguments narrow the list: `project:<path>` and `label:<name>`, and
+`-project:<path>` or `-label:<name>` to leave some out. A group's path takes
+every project in it.
+"""
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+CONFIG = os.path.expanduser("~/.config/omacchiato")
+# The bar runs this every two minutes. GitLab changes slower, so one answer serves five.
+FRESH_S = 300
+REFRESH_FLOOR_S = 10   # a click on the panel's "Updated" stamp reads sooner, but not more often than this
+TITLE_MAX = 80
+TIMEOUT_S = 30
+# ponytail: one page. gitlab.com timed out on 100 with these fields. Paginate if 50 open is ever too few.
+PAGE = 50
+HOST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]*(:\d+)?$")
+
+FIELDS = """
+  iid title webUrl state draft conflicts approved updatedAt sourceBranch targetBranch
+  project { fullPath }
+  diffStatsSummary { additions deletions }
+  approvedBy(first: 1) { nodes { username } }
+  reviewers(first: 10) { nodes { mergeRequestInteraction { reviewState } } }
+  headPipeline { status jobs(retried: false, first: 50) { nodes { status allowFailure } } }
+  discussions(first: 30) { nodes { resolvable resolved notes(first: 1) { nodes { author { username } } } } }
+"""
+# job and pipeline states, as the panel counts them
+COUNTED = {"SUCCESS": "passed", "SKIPPED": "passed", "MANUAL": "passed",
+           "FAILED": "failed", "CANCELED": "failed",
+           "CREATED": "running", "WAITING_FOR_RESOURCE": "running", "PREPARING": "running",
+           "WAITING_FOR_CALLBACK": "running", "PENDING": "running", "RUNNING": "running",
+           "CANCELING": "running", "SCHEDULED": "running"}
+
+
+def out(payload):
+    print(json.dumps(payload))
+    raise SystemExit
+
+
+def parse_args(args):
+    parsed = {"host": "gitlab.com", "projects": [], "not_projects": [], "labels": [], "not_labels": []}
+    rest = list(args)
+    while rest:
+        arg = rest.pop(0)
+        if arg == "--host":
+            if not rest or not HOST.match(rest[0]):
+                raise ValueError("--host needs a host name, such as gitlab.example.com")
+            parsed["host"] = rest.pop(0)
+            continue
+        negated = arg.startswith("-")
+        kind, _, value = arg.lstrip("-").partition(":")
+        if kind not in ("project", "label") or not value:
+            raise ValueError("Unknown filter: %s" % arg)
+        parsed[("not_" if negated else "") + kind + "s"].append(value)
+    return parsed
+
+
+def under(project, paths):
+    return any(project == path or project.startswith(path.rstrip("/") + "/") for path in paths)
+
+
+def wanted(project, args):
+    return (not args["projects"] or under(project, args["projects"])) and not under(project, args["not_projects"])
+
+
+def open_query(args):
+    # a JSON string is a GraphQL string too
+    filters = ""
+    if args["labels"]:
+        filters += ", labels: %s" % json.dumps(args["labels"])
+    if args["not_labels"]:
+        filters += ", not: {labels: %s}" % json.dumps(args["not_labels"])
+    return ("query { currentUser { username authoredMergeRequests(state: opened, first: %d%s) "
+            "{ nodes { %s } } } }" % (PAGE, filters, FIELDS))
+
+
+def key(mr):
+    return "%s!%s" % (mr["project"]["fullPath"], mr["iid"])
+
+
+def number(mr):
+    return int(mr["iid"])
+
+
+def job_states(mr):
+    jobs = ((mr.get("headPipeline") or {}).get("jobs") or {}).get("nodes") or []
+    states = ["passed" if job.get("allowFailure") and COUNTED.get(job["status"]) == "failed"
+              else COUNTED.get(job["status"]) for job in jobs]
+    return [s for s in states if s]
+
+
+def check_counts(mr):
+    counts = {}
+    for state in job_states(mr):
+        counts[state] = counts.get(state, 0) + 1
+    return counts
+
+
+def ci_state(mr):
+    """failed, running, passed, or None with no pipeline. A failed job counts
+    at once, while the rest of the pipeline still runs."""
+    pipeline = mr.get("headPipeline")
+    if not pipeline:
+        return None
+    states = [COUNTED.get(pipeline["status"])] + job_states(mr)
+    return next((s for s in ("failed", "running") if s in states), "passed")
+
+
+def decision(mr):
+    states = {(r.get("mergeRequestInteraction") or {}).get("reviewState")
+              for r in (mr.get("reviewers") or {}).get("nodes") or []}
+    if "REQUESTED_CHANGES" in states:
+        return "changes"
+    # with no approval rules GitLab calls every merge request approved, so someone must have done it
+    return "approved" if mr.get("approved") and (mr.get("approvedBy") or {}).get("nodes") else None
+
+
+def open_threads(mr, me):
+    """Unresolved threads that someone other than you started."""
+    count = 0
+    for thread in (mr.get("discussions") or {}).get("nodes") or []:
+        first = ((thread.get("notes") or {}).get("nodes") or [{}])[0]
+        if (thread.get("resolvable") and not thread.get("resolved")
+                and (first.get("author") or {}).get("username") != me):
+            count += 1
+    return count
+
+
+def icon(mr, me):
+    """One mark per merge request, for what it needs next, as a Nerd Font glyph and a colour."""
+    if mr["state"] == "merged":
+        return "\U000F0419", "accent"      # git merge
+    if mr["state"] == "closed":
+        return "\uf467", "muted"           # x
+    if mr["draft"]:
+        return "\uf448", "muted"           # pencil
+    ci = ci_state(mr)
+    if ci == "failed" or mr["conflicts"]:
+        return "\uf421", "red"             # warning
+    if ci == "running":
+        return "\U000F0996", "yellow"      # progress clock
+    if decision(mr) == "changes" or open_threads(mr, me):
+        return "\uf41f", "yellow"          # comment
+    if decision(mr) == "approved":
+        return "\U000F05E0", "green"       # check in a circle
+    return "\uf43a", "muted"               # clock
+
+
+def status(mr, me):
+    if mr["state"] == "merged":
+        return "Merged."
+    if mr["state"] == "closed":
+        return "Closed without merging."
+    parts = []
+    if mr["draft"]:
+        parts.append("Draft.")
+    if mr["conflicts"]:
+        parts.append("Has merge conflicts.")
+    ci = ci_state(mr)
+    if ci == "failed":
+        parts.append("Pipeline failed.")
+    elif ci == "running":
+        parts.append("Pipeline is running.")
+    threads = open_threads(mr, me)
+    if threads:
+        parts.append("%d thread%s to resolve." % (threads, "" if threads == 1 else "s"))
+    if decision(mr) == "changes":
+        parts.append("Changes requested.")
+    return " ".join(parts)
+
+
+def stack_order(mrs):
+    """Each merge request before the ones that target its branch, so a stack reads base first.
+    Returns (mr, depth) pairs; depth is how many merge requests it sits on."""
+    heads = {mr["sourceBranch"]: number(mr) for mr in mrs if mr.get("sourceBranch")}
+    children, roots = {}, []
+    for mr in mrs:
+        base = heads.get(mr["targetBranch"]) if mr.get("targetBranch") else None
+        if base is not None and base != number(mr):
+            children.setdefault(base, []).append(mr)
+        else:
+            roots.append(mr)
+    ordered, seen = [], set()
+
+    def walk(mr, depth):
+        if number(mr) in seen:
+            return
+        seen.add(number(mr))
+        ordered.append((mr, depth))
+        for child in sorted(children.get(number(mr), []), key=number, reverse=True):
+            walk(child, depth + 1)
+
+    for mr in sorted(roots, key=number, reverse=True):
+        walk(mr, 0)
+    # two that target each other leave no root, and every one must still show
+    for mr in sorted(mrs, key=number, reverse=True):
+        walk(mr, 0)
+    return ordered
+
+
+def render(open_mrs, me, host="gitlab.com"):
+    groups = {}
+    for mr in open_mrs:
+        groups.setdefault(mr["project"]["fullPath"], []).append(mr)
+    rows = []
+    for project, mrs in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0].lower())):
+        if rows:
+            rows.append({"separator": True})
+        rows.append({"text": project, "detail": str(len(mrs)), "hero": True})
+        for mr, depth in stack_order(mrs):
+            title = mr["title"]
+            if len(title) > TITLE_MAX:
+                title = title[:TITLE_MAX - 1].rstrip() + "…"
+            lead = "  " * depth + ("↳ " if depth else "")
+            glyph, tint = icon(mr, me)
+            rows.append({"text": "%s!%s %s" % (lead, mr["iid"], title), "url": mr["webUrl"],
+                         "icon": glyph, "icon_color": tint})
+            note = status(mr, me)
+            if note:
+                rows.append({"text": "    " + "  " * depth + note, "dim": True, "url": mr["webUrl"]})
+    if not rows:
+        rows.append({"text": "No open merge requests", "dim": True})
+    rows += [{"separator": True},
+             {"text": "All merge requests on %s" % host, "dim": True,
+              "url": "https://%s/dashboard/merge_requests" % host}]
+    payload = {"label": str(len(open_mrs)), "rows": rows}
+    if any(ci_state(mr) == "failed" for mr in open_mrs):
+        payload["color"] = "red"
+    elif not open_mrs:
+        payload["label"] = ""
+        payload["parts"] = [{"icon": "\U000F0791", "icon_color": "green"}]  # check in a seal
+    return payload
+
+
+def graphql(host, query):
+    try:
+        done = subprocess.run(["glab", "api", "graphql", "--hostname", host, "-f", "query=" + query],
+                              capture_output=True, text=True, timeout=TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("GitLab did not answer")
+    if done.returncode:
+        raise RuntimeError((done.stderr.strip().splitlines() or ["glab failed"])[0])
+    reply = json.loads(done.stdout)
+    if reply.get("errors"):
+        raise RuntimeError(reply["errors"][0]["message"])
+    return reply["data"]
+
+
+def fetch(args):
+    user = graphql(args["host"], open_query(args))["currentUser"]
+    if not user:
+        raise RuntimeError("Not signed in. Run: glab auth login --hostname %s" % args["host"])
+    mrs = [n for n in user["authoredMergeRequests"]["nodes"] if n and wanted(n["project"]["fullPath"], args)]
+    return mrs, user["username"]
+
+
+def cache_path(host):
+    return os.path.join(CONFIG, "gitlab-mrs-cache-%s.json" % host.replace(":", "_"))
+
+
+def load_cache(host):
+    with open(cache_path(host)) as f:
+        return json.load(f)
+
+
+def save_cache(host, filters, payload, at):
+    os.makedirs(CONFIG, exist_ok=True)
+    with open(cache_path(host) + ".tmp", "w") as f:
+        json.dump({"at": at, "key": filters, "payload": payload}, f)
+    os.replace(cache_path(host) + ".tmp", cache_path(host))
+
+
+def fresh(host, filters, now, max_age=FRESH_S):
+    """The last payload for these filters, if it is younger than max_age."""
+    try:
+        cached = load_cache(host)
+        if cached.get("key") == filters and 0 <= now - cached["at"] < max_age:
+            return cached["payload"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
+def fallback(host, reason):
+    """Keep the last list on screen when GitLab is out of reach."""
+    try:
+        cached = load_cache(host)
+        payload = cached["payload"]
+        at = time.strftime("%H:%M", time.localtime(cached["at"]))
+        payload["rows"] = [{"text": "Not updated since %s" % at, "dim": True},
+                           {"text": reason[:60], "dim": True},
+                           {"separator": True}] + payload["rows"]
+        out(payload)
+    except (OSError, ValueError, KeyError, TypeError):
+        out({"label": "--", "color": "muted",
+             "rows": [{"text": "GitLab merge requests", "hero": True}, {"text": reason[:60], "dim": True}]})
+
+
+def main():
+    try:
+        args = parse_args(sys.argv[1:])
+    except ValueError as e:
+        out({"label": "--", "color": "muted",
+             "rows": [{"text": "GitLab merge requests", "hero": True}, {"text": str(e)[:60], "dim": True}]})
+    host, filters = args["host"], " ".join(sys.argv[1:])
+    # the bar sets OMACCHIATO_REFRESH=1 when the user asks for a refresh
+    refresh = os.environ.get("OMACCHIATO_REFRESH") == "1"
+    cached = fresh(host, filters, time.time(), REFRESH_FLOOR_S if refresh else FRESH_S)
+    if cached is not None:
+        out(cached)
+    try:
+        mrs, me = fetch(args)
+        payload = render(mrs, me, host)
+    except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, KeyError, TypeError) as e:
+        fallback(host, str(e) or "Could not read GitLab")
+    try:
+        save_cache(host, filters, payload, time.time())
+    except OSError:
+        pass
+    out(payload)
+
+
+if __name__ == "__main__":
+    main()

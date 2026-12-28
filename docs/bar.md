@@ -470,6 +470,33 @@ unread inbox, about half a second per 50, while the search runs. If
 GitHub is out of reach, the popup keeps the last list and says when it
 was fetched.
 
+## The GitLab merge requests pill
+
+`omacchiato-gitlab-mrs` lists the open merge requests you authored. It
+needs the GitLab CLI, signed in with `glab auth login`.
+
+```
+[gitlab]
+command = omacchiato-gitlab-mrs -project:group/bots
+interval = 120
+```
+
+It reads gitlab.com. For a self-hosted GitLab, sign in with
+`glab auth login --hostname gitlab.example.com` and add
+`--host gitlab.example.com` to the command. Two pills with different
+names and hosts show both.
+
+`project:<path>` keeps one project, or every project in a group, and
+`label:<name>` keeps the merge requests with that label.
+`-project:<path>` and `-label:<name>` leave them out. For the icon, the
+Nerd Font GitLab glyph is U+F296.
+
+The popup groups the merge requests by project, and a merge request
+that targets the branch of another sits under it, indented. The pill
+turns red while a pipeline fails. One answer serves five minutes. If
+GitLab is out of reach, the popup keeps the last list and says when it
+was fetched. It reads up to 50 open merge requests.
+
 ## The keep-awake pill
 
 `omacchiato-keep-awake` turns keep awake on and off, and shows the cup:

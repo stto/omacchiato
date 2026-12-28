@@ -335,6 +335,9 @@ popup rows, and the bar draws the result. The format is under
   PR in the list sits under it, indented. To mark a PR read, swipe left
   on it with two fingers, or click its blue dot. It leaves the list
   until GitHub updates it again, and its notification is marked read.
+- **GitLab merge requests** (`omacchiato-gitlab-mrs`): the same for your
+  open merge requests on gitlab.com or a self-hosted GitLab. See
+  [the GitLab pill](docs/bar.md#the-gitlab-merge-requests-pill).
 - **Keep awake** (`omacchiato-keep-awake`): a cup, dimmed while the Mac
   may sleep, in the accent colour while Omacchiato or another app keeps
   it awake. While Omacchiato keeps it awake, the pill shows the time
@@ -472,6 +475,7 @@ the code this repo absorbed, with what Omacchiato uses each for.
 | btop | The full monitor that the activity popup opens | [aristocratos/btop](https://github.com/aristocratos/btop) |
 | jq | JSON handling in the GitHub pull requests pill | [jqlang/jq](https://github.com/jqlang/jq) |
 | gh | The GitHub pull requests pill's API calls | [cli/cli](https://github.com/cli/cli) |
+| glab | The GitLab merge requests pill's API calls | [gitlab-org/cli](https://gitlab.com/gitlab-org/cli) |
 | JetBrains Mono Nerd Font | The bar's font, and the glyphs the pills and plugins use | [ryanoasis/nerd-fonts](https://github.com/ryanoasis/nerd-fonts) |
 
 ### Fetched or wired by install.sh
@@ -490,6 +494,7 @@ the code this repo absorbed, with what Omacchiato uses each for.
 | [`omacchiato-ai-usage`](bin/omacchiato-ai-usage) | The AI usage pill | tokscale, and the status page of each provider it shows |
 | [`omacchiato-airpods`](bin/omacchiato-airpods) | The AirPods pill | `system_profiler`, `omacchiato-helper`, `airpods-control` |
 | [`omacchiato-github-prs`](bin/omacchiato-github-prs) | The GitHub pull requests pill | `api.github.com` through `gh` |
+| [`omacchiato-gitlab-mrs`](bin/omacchiato-gitlab-mrs) | The GitLab merge requests pill | gitlab.com or your GitLab, through `glab` |
 | [`omacchiato-keep-awake`](bin/omacchiato-keep-awake) | The keep-awake pill | `pmset` |
 | [`omacchiato-updates`](bin/omacchiato-updates) | The update pill | `git` |
 | [`omacchiato-stats`](bin/omacchiato-stats) | The CPU, memory and disk pills | `ps`, `vm_stat`, `sysctl` |
