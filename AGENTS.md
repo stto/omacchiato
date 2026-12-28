@@ -504,7 +504,9 @@ Notes about one Mac go in AGENTS.local.md, which git ignores.
   the GitHub script, through `glab api graphql`. It calls a merge request
   approved only when GitLab does and someone approved, because a project
   with no approval rules calls every one approved. The query asks for 50
-  merge requests: 100 timed out on gitlab.com.
+  merge requests: 100 timed out on gitlab.com. An update is a pending
+  To-Do, because GitLab has no notification inbox in its API. `--mark-read`
+  marks those done.
 - `omacchiato-keep-awake on | off | toggle | for <minutes>` writes
   `~/.local/state/omacchiato/keep-awake`: `on`, `off`, or an end time.
   `KeepAwake.swift` watches that folder and holds the assertion, so a

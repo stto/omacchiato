@@ -5,28 +5,44 @@
 other arguments narrow the list: `project:<path>` and `label:<name>`, and
 `-project:<path>` or `-label:<name>` to leave some out. A group's path takes
 every project in it.
+
+A merge request has an update when it has a pending To-Do. A merged or closed
+one stays in the list for a week, but only while its To-Do is pending. One you
+unsubscribe from leaves the list.
+
+`--mark-read <group/project!number> <updatedAt> [<todo ids>]` hides one until
+GitLab updates it again, and marks its To-Dos done. The panel runs it. Then the
+script drops the cache, so the next run reads GitLab again.
 """
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
+from datetime import datetime, timedelta, timezone
 
 CONFIG = os.path.expanduser("~/.config/omacchiato")
 # The bar runs this every two minutes. GitLab changes slower, so one answer serves five.
 FRESH_S = 300
 REFRESH_FLOOR_S = 10   # a click on the panel's "Updated" stamp reads sooner, but not more often than this
+CLOSED_DAYS = 7
 TITLE_MAX = 80
 TIMEOUT_S = 30
 # ponytail: one page. gitlab.com timed out on 100 with these fields. Paginate if 50 open is ever too few.
 PAGE = 50
 HOST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]*(:\d+)?$")
+TODO_ID = re.compile(r"^gid://gitlab/Todo/\d+$")
 
-FIELDS = """
-  iid title webUrl state draft conflicts approved updatedAt sourceBranch targetBranch
+# what a merged or closed one shows
+DONE_FIELDS = """
+  iid title webUrl state draft conflicts updatedAt subscribed sourceBranch targetBranch
   project { fullPath }
   diffStatsSummary { additions deletions }
+"""
+FIELDS = DONE_FIELDS + """
+  approved
   approvedBy(first: 1) { nodes { username } }
   reviewers(first: 10) { nodes { mergeRequestInteraction { reviewState } } }
   headPipeline { status jobs(retried: false, first: 50) { nodes { status allowFailure } } }
@@ -71,15 +87,26 @@ def wanted(project, args):
     return (not args["projects"] or under(project, args["projects"])) and not under(project, args["not_projects"])
 
 
-def open_query(args):
+def list_query(args, now=None):
+    """Your open merge requests, the ones merged or closed this week, and your pending To-Dos."""
     # a JSON string is a GraphQL string too
     filters = ""
     if args["labels"]:
         filters += ", labels: %s" % json.dumps(args["labels"])
     if args["not_labels"]:
         filters += ", not: {labels: %s}" % json.dumps(args["not_labels"])
-    return ("query { currentUser { username authoredMergeRequests(state: opened, first: %d%s) "
-            "{ nodes { %s } } } }" % (PAGE, filters, FIELDS))
+    since = json.dumps(((now or datetime.now(timezone.utc)) - timedelta(days=CLOSED_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ"))
+
+    def authored(name, search, fields):
+        return "%s: authoredMergeRequests(%s%s) { nodes { %s } }" % (name, search, filters, fields)
+
+    return "query { currentUser { username %s %s %s %s } }" % (
+        authored("open", "state: opened, first: %d" % PAGE, FIELDS),
+        authored("merged", "state: merged, mergedAfter: %s, first: 20" % since, DONE_FIELDS),
+        authored("closed", "state: closed, closedAfter: %s, first: 20" % since, DONE_FIELDS),
+        # ponytail: one page. Paginate if 100 pending merge request To-Dos is ever too few.
+        "todos(state: pending, type: MERGEREQUEST, first: 100) "
+        "{ nodes { id targetEntity { ... on MergeRequest { iid project { fullPath } } } } }")
 
 
 def key(mr):
@@ -177,7 +204,24 @@ def status(mr, me):
     return " ".join(parts)
 
 
-def panel_mr(mr, depth, me):
+def unread_todos(todos):
+    """{key: [To-Do ids]} for the merge requests with a pending To-Do."""
+    unread = {}
+    for todo in todos:
+        target = (todo or {}).get("targetEntity") or {}
+        if "iid" in target:
+            unread.setdefault(key(target), []).append(todo["id"])
+    return unread
+
+
+def mark_read_command(mr, host, unread):
+    command = [os.path.abspath(sys.argv[0]), "--host", host, "--mark-read", key(mr), mr.get("updatedAt") or ""]
+    if key(mr) in unread:
+        command.append(",".join(unread[key(mr)]))
+    return " ".join(shlex.quote(a) for a in command)
+
+
+def panel_mr(mr, depth, me, host, unread):
     """One merge request for the bar's SwiftUI panel. Keep in sync with
     PRReport(json:) in helper/ui/Sources/PRPanel."""
     size = mr.get("diffStatsSummary") or {}
@@ -185,6 +229,7 @@ def panel_mr(mr, depth, me):
             "state": mr["state"] if mr["state"] in ("merged", "closed") else "open", "draft": mr["draft"],
             "checks": ci_state(mr), "check_counts": check_counts(mr), "conflicts": mr["conflicts"],
             "review": decision(mr), "threads": open_threads(mr, me), "depth": depth,
+            "unread": key(mr) in unread, "mark_read": mark_read_command(mr, host, unread),
             "additions": size.get("additions") or 0, "deletions": size.get("deletions") or 0,
             "updated": mr.get("updatedAt")}
 
@@ -218,9 +263,17 @@ def stack_order(mrs):
     return ordered
 
 
-def render(open_mrs, me, host="gitlab.com"):
+def render(open_mrs, me, host="gitlab.com", done=(), unread=None, read=None):
+    unread, read = unread or {}, read or {}
+
+    def hidden(mr):
+        # one marked read comes back when GitLab updates it again
+        return mr.get("subscribed") is False or (key(mr) in read and read[key(mr)] == mr.get("updatedAt"))
+
+    open_mrs = [mr for mr in open_mrs if not hidden(mr)]
+    shown = open_mrs + [mr for mr in done if key(mr) in unread and not hidden(mr)]
     groups = {}
-    for mr in open_mrs:
+    for mr in shown:
         groups.setdefault(mr["project"]["fullPath"], []).append(mr)
     rows, panel = [], []
     for project, mrs in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0].lower())):
@@ -228,14 +281,17 @@ def render(open_mrs, me, host="gitlab.com"):
             rows.append({"separator": True})
         rows.append({"text": project, "detail": str(len(mrs)), "hero": True})
         for mr, depth in stack_order(mrs):
-            panel.append(panel_mr(mr, depth, me))
+            panel.append(panel_mr(mr, depth, me, host, unread))
             title = mr["title"]
             if len(title) > TITLE_MAX:
                 title = title[:TITLE_MAX - 1].rstrip() + "…"
             lead = "  " * depth + ("↳ " if depth else "")
             glyph, tint = icon(mr, me)
-            rows.append({"text": "%s!%s %s" % (lead, mr["iid"], title), "url": mr["webUrl"],
-                         "icon": glyph, "icon_color": tint})
+            row = {"text": "%s!%s %s" % (lead, mr["iid"], title), "url": mr["webUrl"],
+                   "icon": glyph, "icon_color": tint}
+            if key(mr) in unread:
+                row.update(detail="new", color="accent")
+            rows.append(row)
             note = status(mr, me)
             if note:
                 rows.append({"text": "    " + "  " * depth + note, "dim": True, "url": mr["webUrl"]})
@@ -244,10 +300,13 @@ def render(open_mrs, me, host="gitlab.com"):
     rows += [{"separator": True},
              {"text": "All merge requests on %s" % host, "dim": True,
               "url": "https://%s/dashboard/merge_requests" % host}]
-    payload = {"label": str(len(open_mrs)), "rows": rows,
+    updated = any(key(mr) in unread for mr in shown)
+    payload = {"label": str(len(open_mrs)) + (" !" if updated else ""), "rows": rows,
                "panel": {"kind": "gitlab-mrs", "host": host, "prs": panel, "updated": time.time()}}
     if any(ci_state(mr) == "failed" for mr in open_mrs):
         payload["color"] = "red"
+    elif updated:
+        payload["color"] = "accent"
     elif not open_mrs:
         payload["label"] = ""
         payload["parts"] = [{"icon": "\U000F0791", "icon_color": "green"}]  # check in a seal
@@ -269,11 +328,13 @@ def graphql(host, query):
 
 
 def fetch(args):
-    user = graphql(args["host"], open_query(args))["currentUser"]
+    user = graphql(args["host"], list_query(args))["currentUser"]
     if not user:
         raise RuntimeError("Not signed in. Run: glab auth login --hostname %s" % args["host"])
-    mrs = [n for n in user["authoredMergeRequests"]["nodes"] if n and wanted(n["project"]["fullPath"], args)]
-    return mrs, user["username"]
+    def listed(*names):
+        return [n for name in names for n in user[name]["nodes"] if n and wanted(n["project"]["fullPath"], args)]
+
+    return listed("open"), listed("merged", "closed"), unread_todos(user["todos"]["nodes"]), user["username"]
 
 
 def cache_path(host):
@@ -290,6 +351,41 @@ def save_cache(host, filters, payload, at):
     with open(cache_path(host) + ".tmp", "w") as f:
         json.dump({"at": at, "key": filters, "payload": payload}, f)
     os.replace(cache_path(host) + ".tmp", cache_path(host))
+
+
+def read_path(host):
+    return os.path.join(CONFIG, "gitlab-mrs-read-%s.json" % host.replace(":", "_"))
+
+
+def load_read(host):
+    try:
+        with open(read_path(host)) as f:
+            read = json.load(f)
+        return read if isinstance(read, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_read(host, read):
+    os.makedirs(CONFIG, exist_ok=True)
+    with open(read_path(host) + ".tmp", "w") as f:
+        json.dump(read, f)
+    os.replace(read_path(host) + ".tmp", read_path(host))
+
+
+def mark_read(host, mr_key, updated, todos=""):
+    read = load_read(host)
+    read[mr_key] = updated
+    save_read(host, read)
+    try:
+        for todo in todos.split(","):
+            if TODO_ID.match(todo):
+                graphql(host, "mutation { todoMarkDone(input: {id: %s}) { errors } }" % json.dumps(todo))
+    finally:
+        try:
+            os.remove(cache_path(host))
+        except OSError:
+            pass
 
 
 def fresh(host, filters, now, max_age=FRESH_S):
@@ -321,8 +417,13 @@ def fallback(host, reason):
 
 
 def main():
+    argv = sys.argv[1:]
+    if "--mark-read" in argv:
+        at = argv.index("--mark-read")
+        mark_read(parse_args(argv[:at])["host"], *argv[at + 1:at + 4])
+        return
     try:
-        args = parse_args(sys.argv[1:])
+        args = parse_args(argv)
     except ValueError as e:
         out({"label": "--", "color": "muted",
              "rows": [{"text": "GitLab merge requests", "hero": True}, {"text": str(e)[:60], "dim": True}]})
@@ -333,8 +434,16 @@ def main():
     if cached is not None:
         out(cached)
     try:
-        mrs, me = fetch(args)
-        payload = render(mrs, me, host)
+        mrs, done, unread, me = fetch(args)
+        read = load_read(host)
+        payload = render(mrs, me, host, done, unread, read)
+        # forget the ones that left the lists, so the file stays small
+        listed = {key(mr) for mr in mrs + done}
+        if read.keys() - listed:
+            try:
+                save_read(host, {k: at for k, at in read.items() if k in listed})
+            except OSError:
+                pass
     except (OSError, subprocess.SubprocessError, RuntimeError, ValueError, KeyError, TypeError) as e:
         fallback(host, str(e) or "Could not read GitLab")
     try:

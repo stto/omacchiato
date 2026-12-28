@@ -501,6 +501,18 @@ the pill's name. The pill turns red while a pipeline fails. One answer serves fi
 GitLab is out of reach, the popup keeps the last list and says when it
 was fetched. It reads up to 50 open merge requests.
 
+An update is a pending item on your GitLab To-Do list for the merge
+request: a review request, a mention, a failed pipeline and the like.
+GitLab makes none for an ordinary comment. An update puts a blue dot on
+the row and a `!` on the pill. Merged and closed merge requests stay for
+a week while their To-Do is pending.
+
+To take one off the list, swipe left on its row or click its blue dot.
+The script stores the last update time in
+`~/.config/omacchiato/gitlab-mrs-read-<host>.json` and marks its To-Dos
+done. It comes back when GitLab updates it again. Unsubscribing from a
+merge request also drops it.
+
 ## The keep-awake pill
 
 `omacchiato-keep-awake` turns keep awake on and off, and shows the cup:
