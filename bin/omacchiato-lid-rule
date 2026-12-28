@@ -20,13 +20,19 @@ case "${1:-}" in
       echo "omacchiato-lid-rule: no terminal for the admin password. Run 'omacchiato-lid-rule install' to let keep awake work with the lid closed." >&2
       exit 0
     fi
-    tmp=$(mktemp)
-    trap 'rm -f "$tmp"' EXIT
-    printf '%s ALL=(root) NOPASSWD: %s -a disablesleep 0, %s -a disablesleep 1\n' \
-      "$(id -un)" "$PMSET" "$PMSET" > "$tmp"
+    rule=$(printf '%s ALL=(root) NOPASSWD: %s -a disablesleep 0, %s -a disablesleep 1' \
+      "$(id -un)" "$PMSET" "$PMSET")
     echo "Keep awake needs the admin password once, to allow only 'pmset -a disablesleep 0' and '1' with the lid closed."
-    sudo /usr/sbin/visudo -cf "$tmp" >/dev/null
-    sudo /usr/bin/install -m 0440 -o root -g wheel "$tmp" "$RULE_FILE"
+    # Root writes, checks and installs the file in its own home. A process of
+    # this user could swap a temp file of theirs while sudo waits.
+    sudo /bin/sh -c '
+      set -eu
+      tmp=$(/usr/bin/mktemp /private/var/root/omacchiato.XXXXXX)
+      trap "/bin/rm -f \"$tmp\"" EXIT
+      printf "%s\n" "$1" > "$tmp"
+      /usr/sbin/visudo -cf "$tmp" >/dev/null
+      /usr/bin/install -m 0440 -o root -g wheel "$tmp" "$2"
+    ' sh "$rule" "$RULE_FILE"
     echo "Installed $RULE_FILE"
     ;;
   remove)
