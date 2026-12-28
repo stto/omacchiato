@@ -491,9 +491,13 @@ names and hosts show both.
 `-project:<path>` and `-label:<name>` leave them out. For the icon, the
 Nerd Font GitLab glyph is U+F296.
 
-The popup groups the merge requests by project, and a merge request
-that targets the branch of another sits under it, indented. The pill
-turns red while a pipeline fails. One answer serves five minutes. If
+The popup is the panel of [the GitHub pill](#the-github-pull-requests-pill),
+with the same stages and stacks. A merge request reads Needs You when its
+pipeline failed, it has conflicts, a reviewer requested changes or a
+thread from someone else is not resolved. It is Ready to Merge once
+someone approved it and GitLab counts the approvals as enough.
+`gitlab_panel` in `bar-pills.conf` picks `reminders` or `tracker`, with
+the pill's name. The pill turns red while a pipeline fails. One answer serves five minutes. If
 GitLab is out of reach, the popup keeps the last list and says when it
 was fetched. It reads up to 50 open merge requests.
 

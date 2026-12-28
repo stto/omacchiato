@@ -177,6 +177,18 @@ def status(mr, me):
     return " ".join(parts)
 
 
+def panel_mr(mr, depth, me):
+    """One merge request for the bar's SwiftUI panel. Keep in sync with
+    PRReport(json:) in helper/ui/Sources/PRPanel."""
+    size = mr.get("diffStatsSummary") or {}
+    return {"repo": mr["project"]["fullPath"], "number": number(mr), "title": mr["title"], "url": mr["webUrl"],
+            "state": mr["state"] if mr["state"] in ("merged", "closed") else "open", "draft": mr["draft"],
+            "checks": ci_state(mr), "check_counts": check_counts(mr), "conflicts": mr["conflicts"],
+            "review": decision(mr), "threads": open_threads(mr, me), "depth": depth,
+            "additions": size.get("additions") or 0, "deletions": size.get("deletions") or 0,
+            "updated": mr.get("updatedAt")}
+
+
 def stack_order(mrs):
     """Each merge request before the ones that target its branch, so a stack reads base first.
     Returns (mr, depth) pairs; depth is how many merge requests it sits on."""
@@ -210,12 +222,13 @@ def render(open_mrs, me, host="gitlab.com"):
     groups = {}
     for mr in open_mrs:
         groups.setdefault(mr["project"]["fullPath"], []).append(mr)
-    rows = []
+    rows, panel = [], []
     for project, mrs in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0].lower())):
         if rows:
             rows.append({"separator": True})
         rows.append({"text": project, "detail": str(len(mrs)), "hero": True})
         for mr, depth in stack_order(mrs):
+            panel.append(panel_mr(mr, depth, me))
             title = mr["title"]
             if len(title) > TITLE_MAX:
                 title = title[:TITLE_MAX - 1].rstrip() + "…"
@@ -231,7 +244,8 @@ def render(open_mrs, me, host="gitlab.com"):
     rows += [{"separator": True},
              {"text": "All merge requests on %s" % host, "dim": True,
               "url": "https://%s/dashboard/merge_requests" % host}]
-    payload = {"label": str(len(open_mrs)), "rows": rows}
+    payload = {"label": str(len(open_mrs)), "rows": rows,
+               "panel": {"kind": "gitlab-mrs", "host": host, "prs": panel, "updated": time.time()}}
     if any(ci_state(mr) == "failed" for mr in open_mrs):
         payload["color"] = "red"
     elif not open_mrs:
@@ -298,6 +312,8 @@ def fallback(host, reason):
         payload["rows"] = [{"text": "Not updated since %s" % at, "dim": True},
                            {"text": reason[:60], "dim": True},
                            {"separator": True}] + payload["rows"]
+        if "panel" in payload:
+            payload["panel"]["problem"] = reason[:120]
         out(payload)
     except (OSError, ValueError, KeyError, TypeError):
         out({"label": "--", "color": "muted",

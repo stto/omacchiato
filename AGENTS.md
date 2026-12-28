@@ -255,7 +255,8 @@ Notes about one Mac go in AGENTS.local.md, which git ignores.
   right-click on the pill runs, then the plugin runs again. A `panel` object replaces the
   rows with a SwiftUI panel: `kind = ai-usage` for
   `helper/ui/Sources/AIUsagePanel`, `kind = github-prs` for
-  `helper/ui/Sources/PRPanel`, and `airpods`, `keep-awake`, `updates`
+  `helper/ui/Sources/PRPanel`, which also draws `kind = gitlab-mrs` (its
+  `PRService` holds what differs), and `airpods`, `keep-awake`, `updates`
   and `stats` for the panels of the same names. A plugin's panel calls
   back through `runPluginCommand` or `runInTerminal` in `Popups.swift`. `<pill>_panel` in `bar-pills.conf` picks
   the design. Plugin commands run with

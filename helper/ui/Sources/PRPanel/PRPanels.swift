@@ -10,7 +10,7 @@ import StatusPanel
 public struct RemindersPRPanel: View {
     var report: PRReport
     var actions: PRActions
-    @AppStorage("prReminderFilter") private var filterValue = -1   // a Stage raw value, or -1 for none
+    @AppStorage private var filterValue: Int   // a Stage raw value, or -1 for none
     private var filter: PRReport.Stage? {
         get { PRReport.Stage(rawValue: filterValue) }
         nonmutating set { filterValue = newValue?.rawValue ?? -1 }
@@ -19,6 +19,7 @@ public struct RemindersPRPanel: View {
     public init(report: PRReport, actions: PRActions = .init()) {
         self.report = report
         self.actions = actions
+        _filterValue = AppStorage(wrappedValue: -1, "\(report.service.foldKey)ReminderFilter")
     }
 
     static let tiles: [PRReport.Stage] = [.needsYou, .inReview, .ready, .running]
@@ -33,7 +34,7 @@ public struct RemindersPRPanel: View {
             let shown = report.repos.map { repo in (repo.name, rows.filter { $0.pr.repo == repo.name }) }
                 .filter { !$0.1.isEmpty }
             if report.prs.isEmpty {
-                PanelCard { EmptyPRs() }
+                PanelCard { EmptyPRs(service: report.service) }
             } else if shown.isEmpty {
                 PanelCard {
                     Text("Nothing in \(filter?.title ?? "")").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -61,7 +62,7 @@ public struct RemindersPRPanel: View {
             if let updated = report.updatedStamp {
                 UpdatedStamp(updated, staleAfter: PRReport.staleAfter, refresh: actions.refresh)
             }
-            SettingsRow(title: "All Pull Requests", detail: "github.com", action: actions.openAll)
+            SettingsRow(title: report.service.all, detail: report.service.host, action: actions.openAll)
         }
         .statusPanelBackground(width: 380)
     }
@@ -107,12 +108,12 @@ public struct InboxPRPanel: View {
         VStack(spacing: 10) {
             StaleNote(report: report, refresh: actions.refresh)
             StageBar(report: report)
-            if report.prs.isEmpty { PanelCard { EmptyPRs() } }
+            if report.prs.isEmpty { PanelCard { EmptyPRs(service: report.service) } }
             PRScroll {
                 ForEach(PRReport.Stage.allCases, id: \.self) { stage in
                     let prs = report.prs.filter { $0.stage == stage }
                     if !prs.isEmpty {
-                        FoldCard(stage: stage, count: prs.count) {
+                        FoldCard(stage: stage, count: prs.count, key: report.service.foldKey) {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(report.rows(in: [stage])) { row in
                                     if row.muted {
@@ -129,7 +130,7 @@ public struct InboxPRPanel: View {
             if let updated = report.updatedStamp {
                 UpdatedStamp(updated, staleAfter: PRReport.staleAfter, refresh: actions.refresh)
             }
-            SettingsRow(title: "All Pull Requests", detail: "github.com", action: actions.openAll)
+            SettingsRow(title: report.service.all, detail: report.service.host, action: actions.openAll)
         }
         .statusPanelBackground(width: 380)
     }
@@ -185,7 +186,7 @@ public struct TrackerPRPanel: View {
     public var body: some View {
         VStack(spacing: 10) {
             StaleNote(report: report, refresh: actions.refresh)
-            if report.prs.isEmpty { PanelCard { EmptyPRs() } }
+            if report.prs.isEmpty { PanelCard { EmptyPRs(service: report.service) } }
             PRScroll {
                 ForEach(report.repos, id: \.name) { repo in
                     PanelCard {
@@ -195,7 +196,7 @@ public struct TrackerPRPanel: View {
                             HoverRow(action: pr.url.map { url in { actions.open(url) } }) {
                                 VStack(alignment: .leading, spacing: 6) {
                                     HStack(alignment: .firstTextBaseline) {
-                                        Text("#\(pr.number)").foregroundStyle(.secondary).monospacedDigit()
+                                        Text(pr.ref).foregroundStyle(.secondary).monospacedDigit()
                                         Text(pr.title).fontWeight(pr.unread ? .semibold : .regular).lineLimit(2)
                                         Spacer(minLength: 4)
                                         if pr.unread { UnreadDot(pr: pr, actions: actions) }
@@ -222,7 +223,7 @@ public struct TrackerPRPanel: View {
             if let updated = report.updatedStamp {
                 UpdatedStamp(updated, staleAfter: PRReport.staleAfter, refresh: actions.refresh)
             }
-            SettingsRow(title: "All Pull Requests", detail: "github.com", action: actions.openAll)
+            SettingsRow(title: report.service.all, detail: report.service.host, action: actions.openAll)
         }
         .statusPanelBackground(width: 380)
     }

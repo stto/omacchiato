@@ -3,10 +3,31 @@ import SwiftUI
 import StatusPanel
 #endif
 
+// What differs between the two services that the pull request panel
+// draws. GitLab calls a PR a merge request.
+public struct PRService: Equatable {
+    public var name: String
+    public var host: String
+    public var noun: String
+    public var sigil: String
+    public var allPath: String
+    public var foldKey: String               // each service keeps its own folds and filter
+
+    public var allURL: URL { URL(string: "https://\(host)/\(allPath)") ?? URL(fileURLWithPath: "/") }
+    public var all: String { "All \(noun)s" }
+
+    public static let github = PRService(name: "GitHub", host: "github.com", noun: "Pull Request",
+                                         sigil: "#", allPath: "pulls", foldKey: "pr")
+    public static func gitlab(_ host: String = "gitlab.com") -> PRService {
+        PRService(name: "GitLab", host: host, noun: "Merge Request", sigil: "!",
+                  allPath: "dashboard/merge_requests", foldKey: "mr")
+    }
+}
+
 // What the pull request popup shows: open PRs, plus merged or closed
 // ones with an unread notification. A PR marked read is left out until
-// GitHub updates it again. The bar decodes this from
-// omacchiato-github-prs; the previews build it by hand.
+// GitHub or GitLab updates it again. The bar decodes this from
+// omacchiato-github-prs or omacchiato-gitlab-mrs; the previews build it by hand.
 public struct PRReport {
     public enum State: String { case open, merged, closed }
     public enum Checks: String { case passed, failed, running }
@@ -73,6 +94,8 @@ public struct PRReport {
         public internal(set) var blockedBy: Int?   // the PR below it in its stack whose stage it takes
         var blockedStage: Stage?
         var parent: Int?                     // the PR it sits on, when that PR is in the list
+        public internal(set) var sigil = "#"   // what the service writes before a number
+        public var ref: String { "\(sigil)\(number)" }
         public var id: String { "\(repo)#\(number)" }
 
         public init(repo: String, number: Int, title: String, url: URL? = nil, state: State = .open,
@@ -125,7 +148,7 @@ public struct PRReport {
             }
             if review == .changes { parts.append("Changes requested") }
             if threads > 0 { parts.append("\(threads) thread\(threads == 1 ? "" : "s") to resolve") }
-            if let blockedBy { parts.append("Waits on #\(blockedBy)") }
+            if let blockedBy { parts.append("Waits on \(sigil)\(blockedBy)") }
             return parts.isEmpty ? nil : parts.joined(separator: " · ")
         }
 
@@ -146,14 +169,26 @@ public struct PRReport {
 
     public var now: Date
     public var prs: [PR]                    // by repo, each stack base first
-    public var problem: String?             // why the list is old, when GitHub is out of reach
+    public var problem: String?             // why the list is old, when the service is out of reach
     public var updated: Date?               // when the list was read
+    public var service: PRService
 
-    public init(now: Date, prs: [PR], problem: String? = nil, updated: Date? = nil) {
+    public init(now: Date, prs: [PR], problem: String? = nil, updated: Date? = nil,
+                service: PRService = .github) {
         self.now = now
-        self.prs = Self.rolledUp(prs)
+        self.service = service
+        self.prs = Self.rolledUp(prs.map { pr in
+            var pr = pr
+            pr.sigil = service.sigil
+            return pr
+        })
         self.problem = problem
         self.updated = updated
+    }
+
+    // The same list as another service shows it, for the settings window.
+    public func on(_ service: PRService) -> PRReport {
+        PRReport(now: now, prs: prs, problem: problem, updated: updated, service: service)
     }
 
     // The script caches a read for 5 minutes and the bar polls every 2, so a
@@ -245,11 +280,16 @@ public func ageText(_ date: Date?, now: Date) -> String {
     return "\(Int(s / (86400 * 30)))mo"
 }
 
-// The "panel" object that omacchiato-github-prs prints. Keep in sync with
-// panel_pr() in bin/omacchiato-github-prs.
+// The "panel" object that omacchiato-github-prs and omacchiato-gitlab-mrs
+// print. Keep in sync with panel_pr() and panel_mr() in those scripts.
 extension PRReport {
     public init?(json: [String: Any], now: Date = Date()) {
-        guard json["kind"] as? String == "github-prs" else { return nil }
+        let service: PRService
+        switch json["kind"] as? String {
+        case "github-prs": service = .github
+        case "gitlab-mrs": service = .gitlab(json["host"] as? String ?? "gitlab.com")
+        default: return nil
+        }
         let stamp = ISO8601DateFormatter()
         let prs = (json["prs"] as? [[String: Any]] ?? []).map { p in
             PR(repo: p["repo"] as? String ?? "", number: p["number"] as? Int ?? 0,
@@ -268,6 +308,7 @@ extension PRReport {
                markRead: p["mark_read"] as? String)
         }
         self.init(now: now, prs: prs, problem: json["problem"] as? String,
-                  updated: (json["updated"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) })
+                  updated: (json["updated"] as? NSNumber).map { Date(timeIntervalSince1970: $0.doubleValue) },
+                  service: service)
     }
 }

@@ -124,6 +124,24 @@ class Render(unittest.TestCase):
         self.assertEqual(p["rows"][-1]["url"], "https://git.example.org/dashboard/merge_requests")
 
 
+class Panel(unittest.TestCase):
+    def test_carries_what_the_swift_panel_reads(self):
+        base = dict(mr(1, approved=True), updatedAt="2026-09-18T06:14:31Z",
+                    diffStatsSummary={"additions": 12, "deletions": 3})
+        top = mr(2, base="branch-1", ci="FAILED", jobs=[("FAILED", False), ("SUCCESS", False)], threads=("them",))
+        panel = gl.render([base, top], "me", "git.example.org")["panel"]
+        self.assertEqual((panel["kind"], panel["host"]), ("gitlab-mrs", "git.example.org"))
+        first, second = panel["prs"]
+        self.assertEqual(first, {"repo": "a/b", "number": 1, "title": "t" * 80,
+                                 "url": "https://gitlab.com/a/b/-/merge_requests/1", "state": "open",
+                                 "draft": False, "checks": "passed", "check_counts": {}, "conflicts": False,
+                                 "review": "approved", "threads": 0, "depth": 0, "additions": 12,
+                                 "deletions": 3, "updated": "2026-09-18T06:14:31Z"})
+        self.assertEqual((second["number"], second["depth"], second["checks"], second["threads"]),
+                         (2, 1, "failed", 1))
+        self.assertEqual(second["check_counts"], {"failed": 1, "passed": 1})
+
+
 class Cache(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -174,6 +192,17 @@ class Program(unittest.TestCase):
         payload = self.run_pill("sys.exit('glab: 401 Unauthorized (HTTP 401)')")
         self.assertEqual((payload["label"], payload["color"]), ("--", "muted"))
         self.assertIn("401", payload["rows"][1]["text"])
+
+    def test_the_last_list_stays_when_gitlab_stops_answering(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        with mock.patch.object(gl, "CONFIG", directory.name):
+            gl.save_cache("gitlab.com", "", gl.render([mr(1)], "me"), 1000)
+            with self.assertRaises(SystemExit), mock.patch("builtins.print") as printed:
+                gl.fallback("gitlab.com", "GitLab did not answer")
+        payload = json.loads(printed.call_args[0][0])
+        self.assertTrue(payload["rows"][0]["text"].startswith("Not updated since "))
+        self.assertEqual(payload["panel"]["problem"], "GitLab did not answer")
 
     def test_a_graphql_error_is_not_an_empty_list(self):
         payload = self.run_pill("print('{\"errors\": [{\"message\": \"Query too complex\"}]}')")

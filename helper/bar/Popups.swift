@@ -161,7 +161,9 @@ func demoPanel(_ name: String) -> AnyView? {
     case "menubar": return menuBarPanel(pillModes["menubar_panel"], .busy, .init())
     default:
         guard let json = pluginPanels[name] else { return nil }
-        if PRReport(json: json) != nil { return prPanel(pillModes[name + "_panel"], .busy, .init()) }
+        if let report = PRReport(json: json) {
+            return prPanel(pillModes[name + "_panel"], PRReport.busy.on(report.service), .init())
+        }
         if AIUsageReport(json: json) != nil { return aiUsagePanel(pillModes[name + "_panel"], .busy, .init()) }
         return nil
     }
@@ -239,7 +241,8 @@ func panelContent(_ name: String) -> AnyView? {
                 closePopup()
             }
             actions.open = open
-            actions.openAll = { open(URL(string: "https://github.com/pulls")!) }
+            let all = report.service.allURL
+            actions.openAll = { open(all) }
             actions.markRead = { if let command = $0.markRead { runPluginCommand(name, command) } }
             actions.refresh = { refreshPlugin(name) }
             return prPanel(pillModes[name + "_panel"], report, actions)

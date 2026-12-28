@@ -102,7 +102,7 @@ struct PRRow: View {
                         .font(.system(size: 13, weight: pr.unread ? .semibold : .regular))
                         .lineLimit(2)
                     HStack(spacing: 6) {
-                        Text((showRepo ? pr.repo : "") + "#\(pr.number)").truncationMode(.head)
+                        Text((showRepo ? pr.repo : "") + pr.ref).truncationMode(.head)
                         Spacer(minLength: 4)
                         if pr.state == .open { DiffSize(pr: pr).fixedSize() }
                     }
@@ -137,7 +137,7 @@ struct MutedPRRow: View {
     var body: some View {
         HoverRow(action: pr.url.map { url in { actions.open(url) } }) {
             HStack(spacing: 6) {
-                Text("#\(pr.number)").monospacedDigit()
+                Text(pr.ref).monospacedDigit()
                 Text(pr.title).lineLimit(1)
             }
             .font(.system(size: 11))
@@ -240,7 +240,7 @@ struct FoldRepo<Content: View>: View {
     }
 }
 
-// The list is old: GitHub was out of reach on the last run.
+// The list is old: the service was out of reach on the last run.
 struct StaleNote: View {
     var report: PRReport
     var refresh: (() -> Void)?
@@ -251,7 +251,7 @@ struct StaleNote: View {
             Label {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(report.updated.map { "Not updated since \($0.formatted(date: .omitted, time: .shortened))" }
-                         ?? "Could not read GitHub")
+                         ?? "Could not read \(report.service.name)")
                         .font(.system(size: 12, weight: .semibold))
                     Text(problem).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
                     if let refresh {
@@ -285,10 +285,12 @@ struct StaleNote: View {
 }
 
 struct EmptyPRs: View {
+    var service: PRService
+
     var body: some View {
         VStack(spacing: 6) {
             Image(systemName: "checkmark.seal.fill").font(.system(size: 28)).foregroundStyle(PanelColors.green)
-            Text("No Open Pull Requests").font(.system(size: 13, weight: .semibold))
+            Text("No Open \(service.noun)s").font(.system(size: 13, weight: .semibold))
             Text("Your merged and closed ones show here for a week while they are unread.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
@@ -436,11 +438,11 @@ struct FoldCard<Content: View>: View {
     @ViewBuilder var content: Content
     @AppStorage private var open: Bool
 
-    init(stage: PRReport.Stage, count: Int, @ViewBuilder content: () -> Content) {
+    init(stage: PRReport.Stage, count: Int, key: String, @ViewBuilder content: () -> Content) {
         self.stage = stage
         self.count = count
         self.content = content()
-        _open = AppStorage(wrappedValue: true, "prStageOpen.\(stage)")
+        _open = AppStorage(wrappedValue: true, "\(key)StageOpen.\(stage)")
     }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

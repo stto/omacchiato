@@ -104,6 +104,18 @@ import Testing
         #expect(PRReport(json: ["kind": "ai-usage"]) == nil)
     }
 
+    @Test("a GitLab list reads as merge requests on its host")
+    func gitlab() throws {
+        let json: [String: Any] = ["kind": "gitlab-mrs", "host": "git.example.org", "prs": [
+            ["repo": "a/b", "number": 1, "checks": "failed"], ["repo": "a/b", "number": 2, "depth": 1]]]
+        let report = try #require(PRReport(json: json))
+        #expect(report.prs.map(\.ref) == ["!1", "!2"])
+        #expect(report.prs.last?.note == "Waits on !1")
+        #expect(report.service.all == "All Merge Requests")
+        #expect(report.service.allURL.absoluteString == "https://git.example.org/dashboard/merge_requests")
+        #expect(PRReport(now: Date(), prs: report.prs).prs.first?.ref == "#1")
+    }
+
     @Test("the updated stamp hides once StaleNote already gives the age")
     func updatedStamp() {
         let now = Date()
