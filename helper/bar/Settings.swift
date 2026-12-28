@@ -50,6 +50,7 @@ let builtinPills: [String: PillInfo] = [
 // A plugin's page takes its look from the script it runs. A plugin prints
 // no panel while its pill is empty, so the panel's kind cannot say.
 let pluginPrograms = ["omacchiato-ai-usage": "ai-usage", "omacchiato-github-prs": "github-prs",
+                      "omacchiato-gitlab-mrs": "gitlab-mrs",
                       "omacchiato-airpods": "airpods", "omacchiato-keep-awake": "keep-awake",
                       "omacchiato-updates": "updates", "omacchiato-stats": "stats"]
 
@@ -57,6 +58,8 @@ let pluginKinds: [String: PillInfo] = [
     "ai-usage": .init(title: "AI Usage", symbol: "sparkles", tint: "orange", summary: "Plan usage of your AI tools."),
     "github-prs": .init(title: "Pull Requests", symbol: "arrow.triangle.pull", tint: "purple",
                         summary: "Your open pull requests on GitHub."),
+    "gitlab-mrs": .init(title: "Merge Requests", symbol: "arrow.triangle.merge", tint: "orange",
+                        summary: "Your open merge requests on GitLab."),
     "airpods": .init(title: "AirPods", symbol: "airpods.pro", tint: "gray",
                      summary: "Battery and noise control, while AirPods are connected."),
     "keep-awake": .init(title: "Keep Awake", symbol: "cup.and.saucer.fill", tint: "orange",
@@ -97,7 +100,8 @@ func settingsReport() -> SettingsReport {
         var page = pill(plugin.name, info, group: kind == "keep-awake" ? .features : .plugins, designs: kind)
         page.plugin = .init(command: plugin.command, interval: Int(plugin.interval), icon: plugin.icon,
                             iconColor: plugin.iconColor,
-                            args: kind == "github-prs" ? .search : kind == "stats" ? .stats : .none,
+                            args: kind == "github-prs" ? .search : kind == "gitlab-mrs" ? .filters
+                                : kind == "stats" ? .stats : .none,
                             shownIcon: rightItems[plugin.name]?.icon ?? "")
         if kind == "ai-usage" { page.aiUsage = AIUsageOptions(command: plugin.command) }
         if kind == "keep-awake" {

@@ -155,7 +155,7 @@ public struct SettingsReport {
     // The keys of a plugin's section in bar-plugins.conf, and what its command
     // takes. Keep in sync with parsePlugins in helper/bar/Plugins.swift.
     public struct PluginFields: Equatable {
-        public enum Args: Equatable { case none, search, stats }
+        public enum Args: Equatable { case none, search, filters, stats }
 
         public var command: String
         public var interval: Int         // seconds
@@ -177,6 +177,7 @@ public struct SettingsReport {
         // Nerd Font glyphs to pick from: the ones Omacchiato's scripts use, then common ones.
         public static let glyphs: [(String, String)] = [
             ("\u{ec82}", "Claude"), ("\u{ec81}", "OpenAI"), ("\u{ec1e}", "Copilot"), ("\u{f09b}", "GitHub"),
+            ("\u{f296}", "GitLab"),
             ("\u{f407}", "Pull request"), ("\u{e725}", "Branch"), ("\u{F184F}", "Earbuds"), ("\u{F02CB}", "Headphones"),
             ("\u{F0EE0}", "CPU"), ("\u{F035B}", "Memory"), ("\u{F02CA}", "Disk"), ("\u{F0176}", "Coffee"),
             ("\u{F06B0}", "Update"), ("\u{f0e7}", "Bolt"), ("\u{f017}", "Clock"), ("\u{f073}", "Calendar"),
@@ -191,7 +192,8 @@ public struct SettingsReport {
                                     ("red", "Red"), ("green", "Green"), ("yellow", "Yellow")]
 
         public var program: String { command.split(separator: " ").first.map(String.init) ?? "" }
-        // What follows the program: search qualifiers for github-prs, the metric for stats.
+        // What follows the program: search qualifiers for github-prs, the host and
+        // filters for gitlab-mrs, the metric for stats.
         public var argument: String {
             guard let space = command.firstIndex(of: " ") else { return "" }
             return command[command.index(after: space)...].trimmingCharacters(in: .whitespaces)

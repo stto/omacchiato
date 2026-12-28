@@ -368,6 +368,18 @@ struct SettingsPluginSection: View {
                 Text("GitHub search qualifiers, added to author:@me.")
             }
         }
+        if fields.args == .filters {
+            Section {
+                SettingsTextRow(title: "Options", value: fields.argument,
+                                prompt: "--host gitlab.example.com -project:group/bots") {
+                    actions.setPlugin(name, "command", fields.with(argument: $0))
+                }
+            } header: {
+                Text("Merge Requests")
+            } footer: {
+                Text("--host for a self-hosted GitLab, project: and label: to filter, and a leading - to leave out.")
+            }
+        }
         if fields.args == .stats {
             Section("Stats") {
                 Picker("Shows", selection: Binding(get: { fields.argument },

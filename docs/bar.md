@@ -513,6 +513,9 @@ The script stores the last update time in
 done. It comes back when GitLab updates it again. Unsubscribing from a
 merge request also drops it.
 
+"Omacchiato Settings…" has a Merge Requests page for the pill, with the
+design previews and a field for the options.
+
 ## The keep-awake pill
 
 `omacchiato-keep-awake` turns keep awake on and off, and shows the cup:

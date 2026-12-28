@@ -17,6 +17,7 @@ public let panelDesignNames: [String: [(value: String?, title: String)]] = [
     "activity": [(nil, "Monitor"), ("widgets", "Widgets"), ("top", "Top")],
     "clock": [(nil, "Timeline"), ("up-next", "Up Next"), ("month", "Month")],
     "github-prs": [(nil, "Inbox"), ("reminders", "Reminders"), ("tracker", "Tracker")],
+    "gitlab-mrs": [(nil, "Inbox"), ("reminders", "Reminders"), ("tracker", "Tracker")],
     "ai-usage": [(nil, "Rings"), ("screen-time", "Screen Time"), ("forecast", "Forecast")],
 ]
 
@@ -77,6 +78,7 @@ public func designPreview(kind: String, design: String?) -> AnyView? {
     case "activity": return activityPanel(design, .building, .init())
     case "clock": return calendarPanel(design, .busy, .init())
     case "github-prs": return prPanel(design, .busy, .init())
+    case "gitlab-mrs": return prPanel(design, PRReport.busy.on(.gitlab()), .init())
     case "ai-usage": return aiUsagePanel(design, .busy, .init())
     default: return nil
     }
